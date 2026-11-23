@@ -137,6 +137,12 @@ under the left thumb, jump under the right, and small buttons for retry, CRT, bo
 The view is always 450 art pixels tall and as wide as the screen's shape needs, so wide phones see
 more of the level instead of a stretched picture.
 
+Controllers are picked up automatically: d-pad or left stick to run, A or B to jump, Start retry,
+L1/R1 previous/next level, X bot, Y CRT, Select mask type. The on-screen controls follow whichever
+input was used last: they hide as soon as a controller is connected or used (so handhelds with
+built-in pads start without them) and come back when the screen is touched or the last controller
+is unplugged. `godot/tests/input_modes.gd` checks this headless.
+
 Keys: arrows or A/D to run, Space/Up/Z to jump, R restart, N/P next/previous level, B bot auto-play,
 C CRT on/off, M mask type, G degauss.
 

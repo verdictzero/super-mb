@@ -5,6 +5,8 @@ extends Node2D
 ##
 ## Keys: arrows / A D to run, Space / Up / Z to jump, R restart, N / P next / previous level,
 ## B bot auto-play, C CRT on/off, G degauss, M phosphor mask type.
+## Controller: d-pad or left stick to run, A / B to jump, Start retry, L1 / R1 previous / next level,
+## X bot, Y CRT, Select mask type. Touch screens get on-screen controls (touch_ui.gd).
 
 var view := Vector2(800, 450)      # logical view in art pixels: 450 tall, width follows the screen's shape
 const K := 2                      # the game viewport renders at K times that, so the photo stays sharp
@@ -143,6 +145,12 @@ func _build_nodes() -> void:
 	touch.set_script(load("res://scripts/touch_ui.gd"))
 	touch.main = self
 	layer.add_child(touch)
+	Input.joy_connection_changed.connect(func(device: int, connected: bool) -> void:
+		if not connected: # forget whatever an unplugged pad was holding
+			pad_stick.erase(device)
+			for key in pad_buttons.keys():
+				if key.begins_with("%d:" % device):
+					pad_buttons.erase(key))
 	_set_crt(true)
 
 
@@ -198,7 +206,68 @@ func load_level(n: int) -> void:
 	world.cam = Vector2(sim.p.x - view.x * 0.42, sim.p.y - view.y * 0.58)
 
 
+const STICK_DEADZONE := 0.4
+
+# Controller state is kept from the events themselves rather than polled per device, so it works
+# for any pad the system reports, including built-in ones that never show up as "connected".
+var pad_buttons := {}   # "device:button" -> true while held
+var pad_stick := {}     # device -> left stick x
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton:
+		var key := "%d:%d" % [event.device, event.button_index]
+		if event.pressed:
+			pad_buttons[key] = true
+		else:
+			pad_buttons.erase(key)
+	elif event is InputEventJoypadMotion and event.axis == JOY_AXIS_LEFT_X:
+		pad_stick[event.device] = event.axis_value
+
+
+func _pad_button(button: int) -> bool:
+	for key in pad_buttons:
+		if key.ends_with(":%d" % button):
+			return true
+	return false
+
+
+## is any controller holding this direction (d-pad or left stick) or a jump button?
+func _pad(what: String) -> bool:
+	match what:
+		"left":
+			if _pad_button(JOY_BUTTON_DPAD_LEFT):
+				return true
+			for d in pad_stick:
+				if pad_stick[d] < -STICK_DEADZONE:
+					return true
+		"right":
+			if _pad_button(JOY_BUTTON_DPAD_RIGHT):
+				return true
+			for d in pad_stick:
+				if pad_stick[d] > STICK_DEADZONE:
+					return true
+		"jump":
+			return _pad_button(JOY_BUTTON_A) or _pad_button(JOY_BUTTON_B)
+	return false
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton and event.pressed:
+		match event.button_index:
+			JOY_BUTTON_START:
+				touch_tap("restart")
+			JOY_BUTTON_RIGHT_SHOULDER:
+				load_level(level_no + 1)
+			JOY_BUTTON_LEFT_SHOULDER:
+				load_level(level_no - 1)
+			JOY_BUTTON_X:
+				touch_tap("bot")
+			JOY_BUTTON_Y:
+				touch_tap("crt")
+			JOY_BUTTON_BACK:
+				mask_type = (mask_type + 1) % 3
+		return
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 	match event.physical_keycode:
@@ -276,9 +345,9 @@ func _physics_process(_delta: float) -> void:
 		sim.step(keys[0], keys[1], keys[2])
 	else:
 		play_time += 1
-		var left: bool = Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A) or touch.is_held("left")
-		var right: bool = Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D) or touch.is_held("right")
-		var jump: bool = touch.is_held("jump") or Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_Z) or Input.is_physical_key_pressed(KEY_W)
+		var left: bool = Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A) or touch.is_held("left") or _pad("left")
+		var right: bool = Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D) or touch.is_held("right") or _pad("right")
+		var jump: bool = touch.is_held("jump") or _pad("jump") or Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_Z) or Input.is_physical_key_pressed(KEY_W)
 		sim.step(left, right, jump)
 	_effects()
 
@@ -291,7 +360,7 @@ func _process(_delta: float) -> void:
 	hud.text = "%s Zone, Act %d    score %d    time %d:%02d    gems %d    speed %.1f    path %s    %s%s" % [
 		level.get("name", ""), int(level.get("act", 1)), score, play_time / 3600, (play_time / 60) % 60, p.gems, absf(p.gsp if p.grounded else Vector2(p.xsp, p.ysp).length()) / 2.0, p.path,
 		"bot playing" if use_bot else "",
-		"" if touch.shown else "\n[N/P] level  [B] bot  [C] CRT  [M] mask  [G] degauss  [R] restart"]
+		"" if touch.shown else ("\n(A) jump  (Start) retry  (L1/R1) level  (X) bot  (Y) CRT  (Select) mask" if touch.mode == "pad" else "\n[N/P] level  [B] bot  [C] CRT  [M] mask  [G] degauss  [R] restart")]
 	if crt_on:
 		crt_frame += 1.0
 		degauss *= 0.965

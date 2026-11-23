@@ -2,15 +2,44 @@ extends Node2D
 ## On-screen controls for touch screens: left / right on the left thumb, jump on the right
 ## thumb, and small buttons along the top for restart, CRT, bot and next level. Handles several
 ## fingers at once, and a finger may slide between left and right without lifting.
+##
+## The controls follow whichever input was used last. They hide as soon as a physical controller
+## is connected or any of its buttons or sticks is used, and come back when the screen is touched
+## or the last controller is unplugged. Handhelds with built-in pads (which also have a touch
+## screen) therefore start with the overlay hidden.
 
 var main: Node
 var held := {}            # finger index -> name of the hold button under it
 var shown := false
+var mode := "keys"      # "touch", "pad" or "keys": what the player is using right now
 
 
 func _ready() -> void:
-	shown = DisplayServer.is_touchscreen_available() or OS.get_cmdline_user_args().has("--touch")
 	get_viewport().size_changed.connect(queue_redraw)
+	Input.joy_connection_changed.connect(_on_joy_connection)
+	if OS.get_cmdline_user_args().has("--touch"):
+		set_mode("touch")
+	elif not Input.get_connected_joypads().is_empty():
+		set_mode("pad") # a controller is already there at start (built-in pads always are)
+	elif DisplayServer.is_touchscreen_available():
+		set_mode("touch")
+
+
+func set_mode(m: String) -> void:
+	if m == mode:
+		return
+	mode = m
+	shown = m == "touch"
+	if not shown:
+		held.clear()
+	queue_redraw()
+
+
+func _on_joy_connection(_device: int, connected: bool) -> void:
+	if connected:
+		set_mode("pad")
+	elif Input.get_connected_joypads().is_empty() and DisplayServer.is_touchscreen_available():
+		set_mode("touch")
 
 
 ## name -> [centre, radius, label, is_hold]
@@ -41,9 +70,16 @@ func _button_at(pos: Vector2) -> String:
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventScreenTouch:
-		if not shown: # first touch on a device that did not report a touch screen
-			shown = true
+	if event is InputEventJoypadButton:
+		if event.pressed:
+			set_mode("pad")
+	elif event is InputEventJoypadMotion:
+		if absf(event.axis_value) > 0.5: # ignore stick drift and resting triggers
+			set_mode("pad")
+	elif event is InputEventScreenTouch:
+		if event.pressed and not shown: # touching the screen brings the controls back; that first touch only reveals them
+			set_mode("touch")
+			return
 		if event.pressed:
 			var key := _button_at(event.position)
 			if key == "":
