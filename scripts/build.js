@@ -68,11 +68,16 @@ out('assets/tileset.json', json({
 }));
 
 const levels = EXAMPLES.map((e) => ({ id: e.id, level: e.build(ts) }));
-for (const [seed, flow, difficulty, theme, style] of [[7, 0.2, 0.4, 'meadow', 'classic'], [21, 0.5, 0.6, 'cavern', 'maze'], [1984, 0.85, 0.8, 'dusk', 'speedway'], [303, 0.5, 0.6, 'factory', 'classic'], [404, 0.5, 0.5, 'frost', 'dive'], [505, 0.4, 0.5, 'sky', 'climb'], [606, 0.4, 0.6, 'ruins', 'maze']]) levels.push({ id: `generated-${seed}`, level: generateLevel(ts, { seed, flow, difficulty, theme, style }) });
-for (const { id, level } of levels) {
+// one generated zone per theme, all three acts of each (previews only for Act 1)
+for (const [seed, theme] of [[7, 'meadow'], [21, 'cavern'], [1984, 'dusk'], [303, 'factory'], [404, 'frost'], [505, 'sky'], [606, 'ruins']]) {
+  for (const act of [1, 2, 3]) levels.push({ id: `${theme}-act${act}`, level: generateLevel(ts, { seed, act, theme }), preview: act === 1 });
+}
+for (const dir of ['levels', 'docs']) for (const f of fs.readdirSync(path.join(root, dir))) if (/^(generated-|\w+-act\d)/.test(f)) fs.rmSync(path.join(root, dir, f)); // stale outputs
+for (const { id, level, preview = true } of levels) {
   const test = playtest(ts, level);
   console.log(`${id}: ${level.width}x${level.height}, bot ${test.ok ? `finished in ${test.frames} frames` : `FAILED (${test.reason} at x=${test.x})`}`);
   out(`levels/${id}.tmj`, json(levelToTiled(ts, level)));
+  if (!preview) continue;
   const im = renderLevel(ts, level, level.theme, level.height > 40 ? 2 : 1);
   out(`docs/${id}.png`, encodePNG(im.w, im.h, im.rgba));
 }

@@ -24,6 +24,6 @@ func _init() -> void:
 		var limit := int(raw["width"]) * 40 + 1200
 		while sim.frame < limit and not sim.p.dead and not sim.p.won:
 			var k := bot.input(sim)
-			sim.step(k[0], k[1], k[2])
+			sim.step(k[0], k[1], k[2], k[3])
 		print("%s frames=%d won=%s dead=%s gems=%d x=%.2f y=%.2f ms=%d" % [info["id"], sim.frame, sim.p.won, sim.p.dead, sim.p.gems, sim.p.x, sim.p.y, Time.get_ticks_msec() - t0])
 	quit()

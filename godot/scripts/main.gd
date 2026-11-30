@@ -58,6 +58,15 @@ var mat_signal: ShaderMaterial
 var mat_phosphor: ShaderMaterial
 var mat_tube: ShaderMaterial
 var touch: Node2D
+var sfx: Node
+var _was_dead := false
+var _was_won := false
+# which sound each simulation event plays (see assets/sfx/SOURCE.txt for what each file is)
+const EVENT_SOUNDS := {
+	"jump": "jump", "gem": "ring", "spring": "spring", "boost": "speed_chute", "dash": "speed_chute",
+	"bop": "badnik_destroyed", "bonus": "gem_block", "brick": "collapse", "check": "checkpoint",
+	"brake": "brake", "vent": "flamethrower", "slam": "slam",
+}
 
 
 static func read_json(path: String):
@@ -141,6 +150,9 @@ func _build_nodes() -> void:
 	hud.add_theme_color_override("font_outline_color", Color.BLACK)
 	hud.add_theme_constant_override("outline_size", 6)
 	layer.add_child(hud)
+	sfx = Node.new()
+	sfx.set_script(load("res://scripts/sfx.gd"))
+	add_child(sfx)
 	touch = Node2D.new()
 	touch.set_script(load("res://scripts/touch_ui.gd"))
 	touch.main = self
@@ -148,6 +160,7 @@ func _build_nodes() -> void:
 	Input.joy_connection_changed.connect(func(device: int, connected: bool) -> void:
 		if not connected: # forget whatever an unplugged pad was holding
 			pad_stick.erase(device)
+			pad_stick_y.erase(device)
 			for key in pad_buttons.keys():
 				if key.begins_with("%d:" % device):
 					pad_buttons.erase(key))
@@ -202,6 +215,8 @@ func load_level(n: int) -> void:
 	parts.clear()
 	player_view.trail.clear()
 	wait = 0
+	_was_dead = false
+	_was_won = false
 	_start_act()
 	world.cam = Vector2(sim.p.x - view.x * 0.42, sim.p.y - view.y * 0.58)
 
@@ -212,6 +227,7 @@ const STICK_DEADZONE := 0.4
 # for any pad the system reports, including built-in ones that never show up as "connected".
 var pad_buttons := {}   # "device:button" -> true while held
 var pad_stick := {}     # device -> left stick x
+var pad_stick_y := {}   # device -> left stick y
 
 
 func _input(event: InputEvent) -> void:
@@ -223,6 +239,8 @@ func _input(event: InputEvent) -> void:
 			pad_buttons.erase(key)
 	elif event is InputEventJoypadMotion and event.axis == JOY_AXIS_LEFT_X:
 		pad_stick[event.device] = event.axis_value
+	elif event is InputEventJoypadMotion and event.axis == JOY_AXIS_LEFT_Y:
+		pad_stick_y[event.device] = event.axis_value
 
 
 func _pad_button(button: int) -> bool:
@@ -246,6 +264,12 @@ func _pad(what: String) -> bool:
 				return true
 			for d in pad_stick:
 				if pad_stick[d] > STICK_DEADZONE:
+					return true
+		"down":
+			if _pad_button(JOY_BUTTON_DPAD_DOWN):
+				return true
+			for d in pad_stick_y:
+				if pad_stick_y[d] > 0.6: # stricter than left/right so running never crouches by accident
 					return true
 		"jump":
 			return _pad_button(JOY_BUTTON_A) or _pad_button(JOY_BUTTON_B)
@@ -286,6 +310,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_set_crt(not crt_on)
 		KEY_G:
 			degauss = 1.6
+		KEY_V:
+			sfx.muted = not sfx.muted
 		KEY_M:
 			mask_type = (mask_type + 1) % 3
 
@@ -327,8 +353,11 @@ func _physics_process(_delta: float) -> void:
 			var moved := _take("time")
 			if moved == 0:
 				moved = _take("gems")
+			if moved > 0 and phase_t % 4 == 0:
+				sfx.play("point_add")
 			if moved == 0 and tally.done == 0:
 				tally.done = phase_t
+				sfx.play("tally")
 			if tally.done > 0 and phase_t > tally.done + 170:
 				load_level(level_no + 1)
 				return
@@ -342,13 +371,14 @@ func _physics_process(_delta: float) -> void:
 	elif use_bot:
 		play_time += 1
 		var keys := bot.input(sim)
-		sim.step(keys[0], keys[1], keys[2])
+		sim.step(keys[0], keys[1], keys[2], keys[3])
 	else:
 		play_time += 1
 		var left: bool = Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A) or touch.is_held("left") or _pad("left")
 		var right: bool = Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D) or touch.is_held("right") or _pad("right")
 		var jump: bool = touch.is_held("jump") or _pad("jump") or Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_Z) or Input.is_physical_key_pressed(KEY_W)
-		sim.step(left, right, jump)
+		var down: bool = Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_S) or touch.is_held("down") or _pad("down")
+		sim.step(left, right, jump, down)
 	_effects()
 
 
@@ -360,7 +390,7 @@ func _process(_delta: float) -> void:
 	hud.text = "%s Zone, Act %d    score %d    time %d:%02d    gems %d    speed %.1f    path %s    %s%s" % [
 		level.get("name", ""), int(level.get("act", 1)), score, play_time / 3600, (play_time / 60) % 60, p.gems, absf(p.gsp if p.grounded else Vector2(p.xsp, p.ysp).length()) / 2.0, p.path,
 		"bot playing" if use_bot else "",
-		"" if touch.shown else ("\n(A) jump  (Start) retry  (L1/R1) level  (X) bot  (Y) CRT  (Select) mask" if touch.mode == "pad" else "\n[N/P] level  [B] bot  [C] CRT  [M] mask  [G] degauss  [R] restart")]
+		"" if touch.shown else ("\n(A) jump  (Down + A, let go) spin dash  (Start) retry  (L1/R1) level  (X) bot  (Y) CRT" if touch.mode == "pad" else "\n[Down + Space, let go] spin dash  [N/P] level  [B] bot  [C] CRT  [M] mask  [V] sound  [R] restart")]
 	if crt_on:
 		crt_frame += 1.0
 		degauss *= 0.965
@@ -409,13 +439,25 @@ func _effects() -> void:
 	var p: Dictionary = sim.p
 	var col: Dictionary = theme["colors"]
 	# squash and stretch: one springy value; positive stretches along an axis, negative squashes
+	if p.dead and not _was_dead:
+		sfx.play("death_spikes" if p.why == "spikes" else "death")
+	if p.won and not _was_won:
+		sfx.play("special_ring")
+	_was_dead = p.dead
+	_was_won = p.won
 	for e in sim.events:
+		if e.type == "rev": # the rev climbs in pitch as it charges
+			sfx.play("spin", 1.0 + p.rev / Sim.REV_MAX * 0.6)
+		elif EVENT_SOUNDS.has(e.type):
+			var near: bool = absf(e.x - p.x) < view.x # machines are only heard on screen
+			if near or not (e.type in ["vent", "slam"]):
+				sfx.play(EVENT_SOUNDS[e.type], 1.0, 0.0, 60 if e.type == "gem" else 0)
 		score += int({"gem": 10, "bop": 100, "bonus": 50, "brick": 10}.get(e.type, 0))
 		match e.type:
 			"land":
 				morph.vel -= 0.16
 				_burst(e.x, e.y, 5, Color.html(col["white"]), 3.2, 14, 5.0, true)
-			"boost":
+			"boost", "spring":
 				morph.vel += 0.12
 				_burst(e.x, e.y, 10, Color.html(col["yellow"]), 8.0, 16)
 			"bop":
@@ -427,6 +469,11 @@ func _effects() -> void:
 				_burst(e.x, e.y, 8, Color.html(col["brick"]), 8.0, 40, 6.0, true, 0.7)
 			"bonus":
 				parts.append({"x": e.x, "y": e.y - TILE, "vx": 0.0, "vy": -6.0, "g": 0.4, "life": 26.0, "max_life": 26.0, "gem": true, "size": 0.0, "color": Color.WHITE})
+			"dash":
+				morph.vel += 0.2
+				_burst(e.x, e.y, 14, Color.html(col["white"]), 10.0, 20, 5.0, true)
+			"rev":
+				_burst(e.x - float(p.face) * TILE * 0.3, e.y, 4, Color.html(col["white"]), 4.8, 12, 4.0, true)
 			"check":
 				_burst(e.x, e.y, 14, Color.html(col["yellow"]), 6.0, 34, 4.0, true, 0.2)
 	sim.events.clear()
@@ -438,6 +485,8 @@ func _effects() -> void:
 	morph.was_grounded = p.grounded
 	var sp := Vector2(p.xsp, p.ysp).length() / TILE
 	var target := minf(0.07, absf(p.gsp) / TILE * 0.12) if p.grounded else minf(0.2, sp * 0.3)
+	if p.crouch: # crouching squashes, more as the spin dash charges
+		target = -0.14 - p.rev / TILE * 0.08
 	morph.vel += (target - morph.v) * 0.22
 	morph.vel *= 0.7
 	morph.v = clampf(morph.v + morph.vel, -0.32, 0.3)

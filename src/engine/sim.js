@@ -11,6 +11,7 @@ export const PHYS = {
   slope: 0.125 * S, slopeFloor: 0.0875 * S, // slope pull (gentler while on floor-ish angles so 45s are walkable)
   slip: 2.5 * S,      // below this speed you fall off walls and ceilings
   boost: 10 * S, spring: 9 * S,
+  dash: 8 * S, revMax: 8 * S, revStep: 2 * S, // spin dash: launch at dash + rev / 2; each jump tap adds revStep
   r: 14 * S, sens: 10 * S,  // body radius (the ball is a bit under two tiles across), sensor spread
 };
 const DIRS = [[0, 1], [1, 0], [0, -1], [-1, 0]]; // sensor direction for floor / right wall / ceiling / left wall
@@ -43,7 +44,7 @@ export class Sim {
     this.objs = L.objects.filter((o) => o.type !== 'loop').map((o) => ({ ...o, alive: true, vx: -0.4 * S, y0: o.y, on: lit.includes(o.x) }));
     this.check = check;
     this.goalX = (L.objects.find((o) => o.type === 'goal') || { x: (this.w - 2) * TILE }).x;
-    this.p = { x: (check || L.spawn).x, y: (check || L.spawn).y, xsp: 0, ysp: 0, gsp: 0, ang: 0, grounded: false, path: 'A', lock: 0, jumping: false, jumpHeld: false, dead: false, won: false, gems: 0, spin: 0, face: 1, hitWall: false };
+    this.p = { x: (check || L.spawn).x, y: (check || L.spawn).y, xsp: 0, ysp: 0, gsp: 0, ang: 0, grounded: false, path: 'A', lock: 0, jumping: false, jumpHeld: false, dead: false, won: false, gems: 0, spin: 0, face: 1, hitWall: false, crouch: false, rev: 0, skid: false };
     this.frame = 0; this.frozen = false; this.events = [];
   }
   // cheap copy for look-ahead rollouts; never mutates the terrain
@@ -102,6 +103,7 @@ export class Sim {
     if (dir) p.face = dir;
     const pressed = input.jump && !p.jumpHeld;
     p.jumpHeld = !!input.jump;
+    this._down = !!input.down;
     if (p.grounded) this._ground(dir, pressed); else this._air(dir, input.jump);
     p.spin += (p.grounded ? p.gsp : p.xsp) / PHYS.r;
     this._paths();
@@ -113,8 +115,24 @@ export class Sim {
   _ground(dir, jumpPressed) {
     const p = this.p, P = PHYS;
     let mode = modeOf(p.ang);
+    // Spin dash: hold down while (nearly) stopped on level-ish ground to crouch, tap jump to rev
+    // up, let go of down to launch the way you face.
+    if (p.crouch) {
+      if (!this._down || mode !== 0) {
+        p.gsp = p.face * (P.dash + Math.min(p.rev, P.revMax) / 2); p.crouch = false; p.rev = 0;
+        this.events.push({ type: 'dash', x: p.x, y: p.y + P.r });
+      } else {
+        if (jumpPressed) { p.rev = Math.min(P.revMax, p.rev + P.revStep); this.events.push({ type: 'rev', x: p.x, y: p.y + P.r }); }
+        p.rev -= p.rev / 32;
+        p.spin += 0.3 + p.rev / (40 * S);
+        dir = 0; jumpPressed = false;
+      }
+    } else if (this._down && mode === 0 && Math.abs(p.gsp) < 1 * S) {
+      p.crouch = true; p.rev = 0; dir = 0; jumpPressed = false;
+    }
     const s = Math.sin(p.ang * RAD);
     if (mode !== 0 || Math.abs(p.gsp) > 0.05 * S || Math.abs(s) > 0.3 || dir) p.gsp -= (mode === 0 ? P.slopeFloor : P.slope) * s;
+    if (dir && p.gsp * dir < 0 && Math.abs(p.gsp) > 4 * S && mode === 0) { if (!p.skid) this.events.push({ type: 'brake', x: p.x, y: p.y + P.r }); p.skid = true; } else p.skid = false; // for the skid sound
     if (dir) {
       if (p.gsp * dir < 0) { p.gsp += this.dec * dir; if (p.gsp * dir > 0) p.gsp = 0.5 * S * dir; }
       else if (mode === 0 && Math.abs(p.gsp) < P.top) p.gsp = dir * Math.min(P.top, Math.abs(p.gsp) + P.acc); // no pushing on walls: loops need real speed
@@ -126,6 +144,7 @@ export class Sim {
       p.xsp = p.gsp * Math.cos(a) - P.jump * Math.sin(a);
       p.ysp = -p.gsp * Math.sin(a) - P.jump * Math.cos(a);
       p.grounded = false; p.jumping = true; p.ang = 0;
+      this.events.push({ type: 'jump', x: p.x, y: p.y });
       return;
     }
     const n = Math.max(1, Math.ceil(Math.abs(p.gsp) / (3 * S)));
@@ -151,6 +170,7 @@ export class Sim {
   }
   _leave() {
     const p = this.p, a = p.ang * RAD;
+    p.crouch = false; p.rev = 0;
     p.xsp = p.gsp * Math.cos(a); p.ysp = -p.gsp * Math.sin(a);
     p.grounded = false; p.jumping = false; p.ang = 0;
   }
@@ -221,12 +241,16 @@ export class Sim {
       if (!o.alive || Math.abs(o.x - p.x) > 400 * S) continue;
       if (o.type === 'flyer') o.y = o.y0 + Math.round(Math.sin((this.frame + o.x) / 22) * 0.9 * TILE);
       if (o.type === 'vent') { // steam vent: a spring that only fires part of the time
+        const was = o.on;
         o.on = (this.frame + o.phase) % VENT_CYCLE < VENT_ON;
+        if (o.on && !was) this.events.push({ type: 'vent', x: o.x + H, y: o.y });
         if (o.on && Math.abs(p.x - (o.x + H)) < P.r + 6 * S && p.y > o.y - 3 * TILE && p.y < o.y + TILE) { p.ysp = -9.5 * S; p.xsp = (p.grounded ? p.gsp : p.xsp) * 0.2; p.grounded = false; p.jumping = false; p.ang = 0; }
         continue;
       }
       if (o.type === 'crusher') { // press: slams down from the ceiling but stops short of the floor, so it only gets you if you jump
+        const e0 = o.ext;
         o.ext = crusherExt(this.frame + o.phase) * o.reach;
+        if (o.ext >= o.reach && e0 < o.reach) this.events.push({ type: 'slam', x: o.x + TILE, y: o.y + o.ext });
         if (p.x + P.r > o.x && p.x - P.r < o.x + 2 * TILE && p.y - P.r < o.y + o.ext && p.y + P.r > o.y) this._die('crushed');
         continue;
       }
@@ -238,7 +262,7 @@ export class Sim {
       const dx = p.x - (o.x + H), dy = p.y - (o.y + H);
       if (o.type === 'goal' || Math.abs(dx) > P.r + 6 * S || Math.abs(dy) > P.r + 6 * S) continue;
       if (o.type === 'gem') { o.alive = false; p.gems++; this.events.push({ type: 'gem', x: o.x + H, y: o.y + H }); }
-      else if (o.type === 'spring' && dy < 2 * S) { p.ysp = -(o.power ? o.power * S : P.spring); p.xsp = (p.grounded ? p.gsp : p.xsp) * 0.2; this.events.push({ type: 'boost', x: p.x, y: p.y }); // springs send you up, not along
+      else if (o.type === 'spring' && dy < 2 * S) { p.ysp = -(o.power ? o.power * S : P.spring); p.xsp = (p.grounded ? p.gsp : p.xsp) * 0.2; this.events.push({ type: 'spring', x: p.x, y: p.y }); // springs send you up, not along
         p.grounded = false; p.jumping = false; p.ang = 0; p.y -= 2 * S; }
       else if (o.type === 'booster' && p.grounded) { if (p.gsp * o.dir < P.boost) { p.gsp = o.dir * P.boost; this.events.push({ type: 'boost', x: p.x, y: p.y }); } }
       else if (o.type === 'walker' || o.type === 'flyer') {

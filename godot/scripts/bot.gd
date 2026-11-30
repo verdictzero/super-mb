@@ -8,6 +8,48 @@ const DELAYS := [0, 4, 10, 18]
 
 var hold := 0
 var air := 1
+var plan = null              # spin dash in progress: {stage, t, revs}
+var best_x := -INF
+var since := 0
+
+
+static func dash_plan(revs: int = 4) -> Dictionary:
+	return {"stage": "stop", "t": 0, "revs": revs}
+
+
+## Spin dash from a standstill: hold down until crouched, tap jump `revs` times, let go of down.
+## Returns [left, right, jump, down], or null when the plan is finished.
+static func dash_input(pl: Dictionary, p: Dictionary):
+	if pl.stage == "stop":
+		if p.crouch:
+			pl.stage = "rev"
+			pl.t = 0
+		else:
+			pl.t += 1
+			if pl.t > 150:
+				return null
+			return [false, false, false, true]
+	if pl.stage == "rev":
+		var t: int = pl.t
+		pl.t += 1
+		if t < pl.revs * 2:
+			return [false, false, t % 2 == 0, true]
+		pl.stage = "go"
+		return [false, true, false, false]
+	return null
+
+
+static func try_dash(sim: Sim) -> Dictionary:
+	var f := sim.fork()
+	var pl := dash_plan()
+	for i in 360:
+		var k = dash_input(pl, f.p)
+		if k == null:
+			k = [false, true, false, false]
+		f.step(k[0], k[1], k[2], k[3])
+		if f.p.dead or f.p.won:
+			break
+	return {"dead": f.p.dead, "won": f.p.won, "x": INF if f.p.won else f.p.x}
 
 
 ## Hold right, press jump at frame `delay` for `hold_frames` frames, stop at the first landing.
@@ -69,9 +111,19 @@ static func best(sim: Sim, delay: int):
 	return b
 
 
-## Returns [left, right, jump] for this frame.
+## Returns [left, right, jump, down] for this frame.
 func input(sim: Sim) -> Array:
 	var p: Dictionary = sim.p
+	if plan != null:
+		var k = dash_input(plan, p)
+		if k != null:
+			return k
+		plan = null
+	if p.x > best_x + 4.0 * Sim.S:
+		best_x = p.x
+		since = 0
+	else:
+		since += 1
 	if not p.grounded: # steer: keep right unless that landing is fatal, then try drifting or pulling back
 		if sim.frame % 4 == 0:
 			air = 1
@@ -81,21 +133,27 @@ func input(sim: Sim) -> Array:
 					break
 		var jump := hold > 0
 		hold -= 1
-		return [air < 0, air > 0, jump]
+		return [air < 0, air > 0, jump, false]
 	hold = 0
 	air = 1
 	if p.jump_held or Sim.mode_of(p.ang) != 0:
-		return [false, true, false] # release before the next press
+		return [false, true, false, false] # release before the next press
+	if since > 120: # getting nowhere (say, sliding back down a steep ramp): try a spin dash
+		since = 0
+		var d := try_dash(sim)
+		if not d.dead and (d.won or d.x > best_x + 48.0 * Sim.S):
+			plan = dash_plan()
+			return dash_input(plan, p)
 	for L in sim.loops: # inside a loop: just run
 		if p.x > L.x and p.x < L.x + L.w and p.y > L.y and p.y < L.y + L.h + 32.0:
-			return [false, true, false]
+			return [false, true, false, false]
 	var base := try_jump(sim, 0, 0, 90)
 	if base.won or (not base.dead and base.x - p.x >= 16.0):
-		return [false, true, false]
+		return [false, true, false, false]
 	if base.dead and best(sim, 3) != null:
-		return [false, true, false] # a later jump still works: wait for the edge
+		return [false, true, false, false] # a later jump still works: wait for the edge
 	var now = best(sim, 0)
 	if now != null and (base.dead or now.x > base.x + 16.0):
 		hold = now.hold - 1
-		return [false, true, true]
-	return [false, true, false]
+		return [false, true, true, false]
+	return [false, true, false, false]

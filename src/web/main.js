@@ -60,7 +60,7 @@ const overlay = (() => {
   return canvasFrom(atlasIdx.w, atlasIdx.h, rgba);
 })();
 
-const state = { level: null, sim: null, bot: new Bot(), useBot: true, showCol: false, sheetTheme: 'meadow', cam: { x: 0, y: 0 }, wait: 0, idle: 0, keys: {}, phase: 'intro', phaseT: 0, score: 0, time: 0, tally: null };
+const state = { level: null, sim: null, bot: new Bot(), useBot: true, showCol: false, sheetTheme: 'meadow', cam: { x: 0, y: 0 }, wait: 0, idle: 0, keys: {}, phase: 'intro', phaseT: 0, score: 0, time: 0, tally: null, example: 0 };
 const game = $('game'), g = game.getContext('2d');
 // The canvas is K times the logical view: pixel art is scaled up crisply, while the player's
 // photo and sphere are drawn smooth at the full resolution.
@@ -85,11 +85,11 @@ function load(level) {
 const morph = { v: 0, vel: 0, axis: 0, lean: 0, float: 0, wasJumping: false, wasGrounded: true };
 function updateMorph(sim) {
   const p = sim.p, sp = Math.hypot(p.xsp, p.ysp) / T;
-  for (const e of sim.events) { if (e.type === 'land') morph.vel -= 0.16; else if (e.type === 'boost') morph.vel += 0.12; else if (e.type === 'bop') morph.vel -= 0.1; }
+  for (const e of sim.events) { if (e.type === 'land') morph.vel -= 0.16; else if (e.type === 'boost' || e.type === 'spring') morph.vel += 0.12; else if (e.type === 'dash') morph.vel += 0.2; else if (e.type === 'bop') morph.vel -= 0.1; }
   if (p.jumping && !morph.wasJumping) morph.vel += 0.11;                        // jump: spring upward
   if (!p.grounded && morph.wasGrounded && !p.jumping) morph.vel += 0.04;        // rolled off an edge
   morph.wasJumping = p.jumping; morph.wasGrounded = p.grounded;
-  const target = p.grounded ? Math.min(0.07, (Math.abs(p.gsp) / T) * 0.12) : Math.min(0.2, sp * 0.3);
+  const target = p.crouch ? -0.14 - (p.rev / T) * 0.08 : p.grounded ? Math.min(0.07, (Math.abs(p.gsp) / T) * 0.12) : Math.min(0.2, sp * 0.3);
   morph.vel += (target - morph.v) * 0.22; morph.vel *= 0.7; morph.v = Math.max(-0.32, Math.min(0.3, morph.v + morph.vel));
   // stretch along the direction of travel in the air; along the surface when rolling; squash into the surface on impact
   const rad = (p.ang * Math.PI) / 180, want = p.grounded ? (morph.v < 0 ? -rad - Math.PI / 2 : -rad) : Math.atan2(p.ysp, p.xsp);
@@ -115,7 +115,9 @@ function effects(sim, level) {
     else if (e.type === 'bonus') parts.push({ x: e.x, y: e.y - T, vx: 0, vy: -3 * u, g: 0.2 * u, life: 26, max: 26, gem: true });
     else if (e.type === 'land') burst(e.x, e.y, 5, c.white, 1.6 * u, { up: true, life: 14, size: T / 6 });
     else if (e.type === 'bop') burst(e.x, e.y, 10, c.foeL, 3 * u, { life: 22, size: T / 6 });
-    else if (e.type === 'boost') burst(e.x, e.y, 10, c.yellow, 4 * u, { life: 16 });
+    else if (e.type === 'dash') burst(e.x, e.y, 14, c.white, 5 * u, { up: true, life: 20, size: T / 6 });
+    else if (e.type === 'rev') burst(e.x - sim.p.face * T * 0.3, e.y, 4, c.white, 2.4 * u, { up: true, life: 12, size: T / 7 });
+    else if (e.type === 'boost' || e.type === 'spring') burst(e.x, e.y, 10, c.yellow, 4 * u, { life: 16 });
     else if (e.type === 'check') burst(e.x, e.y, 14, c.yellow, 3 * u, { up: true, g: 0.1 * u, life: 34 });
   }
   sim.events.length = 0;
@@ -279,14 +281,14 @@ function tick() {
     if (++state.phaseT > 110) {
       const take = (key) => { const n = Math.min(y[key], 100); y[key] -= n; y.total += n; state.score = y.total; return n; };
       if (!take('time') && !take('gems') && !y.done) y.done = state.phaseT;
-      if (y.done && state.phaseT > y.done + 170) { sim.reset(false); state.bot = new Bot(); trail.length = 0; startAct(); }
+      if (y.done && state.phaseT > y.done + 170) { trail.length = 0; nextAct(); }
     }
     effects(sim, state.level);
     return;
   }
   if (p.dead) { state.idle++; if (++state.wait > 60) { sim.reset(true); state.bot = new Bot(); state.wait = 0; trail.length = 0; } effects(sim, state.level); return; }
   state.time++;
-  sim.step(state.useBot ? state.bot.input(sim) : { left: keys.left, right: keys.right, jump: keys.jump });
+  sim.step(state.useBot ? state.bot.input(sim) : { left: keys.left, right: keys.right, jump: keys.jump, down: keys.down });
   effects(sim, state.level);
 }
 let last = performance.now(), acc = 0;
@@ -316,7 +318,7 @@ for (const id of ['crtCurve', 'crtRf', 'crtComp', 'crtScan', 'crtGlow']) $(id).a
 
 // ---- input ----------------------------------------------------------------------
 function setBot(on) { state.useBot = on; state.bot = new Bot(); $('botBtn').setAttribute('aria-pressed', on); $('botBtn').textContent = on ? 'Bot is playing' : 'Let the bot play'; }
-const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'jump', ArrowUp: 'jump', KeyZ: 'jump', KeyW: 'jump' };
+const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowDown: 'down', KeyS: 'down', Space: 'jump', ArrowUp: 'jump', KeyZ: 'jump', KeyW: 'jump' };
 addEventListener('keydown', (e) => {
   if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
   if (e.target.tagName === 'BUTTON' && e.code === 'Space') return;
@@ -325,7 +327,7 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'KeyR') state.sim.reset();
 });
 addEventListener('keyup', (e) => { const k = KEYS[e.code]; if (k) state.keys[k] = false; });
-for (const [id, k] of [['padL', 'left'], ['padR', 'right'], ['padJ', 'jump']]) {
+for (const [id, k] of [['padL', 'left'], ['padD', 'down'], ['padR', 'right'], ['padJ', 'jump']]) {
   const b = $(id);
   const set = (v) => (e) => { e.preventDefault(); state.keys[k] = v; if (v && state.useBot) setBot(false); };
   b.addEventListener('pointerdown', set(true)); b.addEventListener('pointerup', set(false));
@@ -335,7 +337,7 @@ for (const [id, k] of [['padL', 'left'], ['padR', 'right'], ['padJ', 'jump']]) {
 $('botBtn').onclick = () => setBot(!state.useBot);
 $('colBtn').onclick = () => { state.showCol = !state.showCol; $('colBtn').setAttribute('aria-pressed', state.showCol); drawSheet(); };
 $('restart').onclick = () => { state.sim.reset(); state.bot = new Bot(); startAct(); };
-EXAMPLES.forEach((e, i) => { $(`lv${i}`).onclick = () => { load(e.build(ts)); showPieces(null); (state.crtOn ? $('crt') : game).scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }; });
+EXAMPLES.forEach((e, i) => { $(`lv${i}`).onclick = () => { state.example = i; load(e.build(ts)); showPieces(null); (state.crtOn ? $('crt') : game).scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }; });
 
 // ---- generator ------------------------------------------------------------------
 const TALL_PIECES = new Set(['basement', 'tier2', 'tier3', 'tier4', 'springTower', 'wallLaunch', 'bigStairs', 'plunge', 'cascade', 'slalom', 'tallLoop']);
@@ -347,12 +349,20 @@ function showPieces(level) {
   const m = level.meta;
   $('genNote').textContent = `${level.name} Zone, ${m.style} layout: ${level.width} by ${level.height} tiles, ${m.pieces.length} pieces, ${THEMES[level.theme].label} theme. ` + (m.validated ? `Bot reached the goal by the high route and the low route${m.attempt ? ` (attempt ${m.attempt + 1})` : ''}.` : 'Bot could not finish this one.');
 }
-function generate() {
-  const level = generateLevel(ts, { seed: Math.max(1, +$('seed').value || 1), flow: +$('flow').value, difficulty: +$('diff').value, length: +$('len').value, vertical: +$('vert').value, theme: $('theme').value || null, style: $('style').value || null });
+function generate(act = +$('act').value || 1) {
+  const level = generateLevel(ts, { seed: Math.max(1, +$('seed').value || 1), act, flow: +$('flow').value, difficulty: +$('diff').value, length: +$('len').value, vertical: +$('vert').value, theme: $('theme').value || null, style: $('style').value || null });
+  state.example = -1; $('act').value = String(level.act);
   load(level); showPieces(level);
 }
-$('gen').onclick = () => { generate(); (state.crtOn ? $('crt') : game).scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
-$('rand').onclick = () => { $('seed').value = 1 + Math.floor(Math.random() * 99999); generate(); };
+// After the tally: a generated zone goes on to its next act, and after Act 3 to the next zone
+// (the next seed). The hand-made levels play in turn.
+function nextAct() {
+  const L = state.level;
+  if (state.example >= 0) { state.example = (state.example + 1) % EXAMPLES.length; load(EXAMPLES[state.example].build(ts)); showPieces(null); return; }
+  if ((L.act || 1) >= 3) { $('seed').value = String(Math.max(1, +$('seed').value || 1) + 1); generate(1); } else generate((L.act || 1) + 1);
+}
+$('gen').onclick = () => { generate(+$('act').value || 1); (state.crtOn ? $('crt') : game).scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+$('rand').onclick = () => { $('seed').value = 1 + Math.floor(Math.random() * 99999); generate(1); };
 for (const [id, out] of [['flow', 'flowOut'], ['diff', 'diffOut'], ['len', 'lenOut'], ['vert', 'vertOut']]) $(id).oninput = () => { $(out).textContent = $(id).value; };
 
 // ---- tile sheet -----------------------------------------------------------------
@@ -377,6 +387,6 @@ sheet.addEventListener('pointermove', (e) => {
 
 load(EXAMPLES[0].build(ts));
 showPieces(null);
-setTimeout(generate, 60); // then swap in a tall generated level once the page has painted
+setTimeout(() => generate(1), 60); // then swap in a tall generated level once the page has painted
 drawSheet();
 requestAnimationFrame(frame);

@@ -13,7 +13,7 @@ export function prefabDefs() {
   const hf = (name, W, H, opt = {}) => defs.push({ name, type: 'height', W, H, ...opt });
   const both = (up, down, W, H) => { hf(up, W, H); hf(down, W, mirror(H, W)); };
 
-  for (const n of [1, 2, 3]) both(`ramp45_up_${n}`, `ramp45_down_${n}`, U * n, (x) => -x);
+  for (const n of [1, 2, 3, 6, 9, 12]) both(`ramp45_up_${n}`, `ramp45_down_${n}`, U * n, (x) => -x); // 6-12: long spin-dash ramps
   for (const n of [1, 2]) both(`ramp22_up_${n}`, `ramp22_down_${n}`, 2 * U * n, (x) => -x / 2);
   hf('hump', 8 * U, (x) => -0.75 * U * (1 - Math.cos((2 * Math.PI * x) / (8 * U))));
   hf('dip', 8 * U, (x) => U * (1 - Math.cos((2 * Math.PI * x) / (8 * U))));

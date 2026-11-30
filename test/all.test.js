@@ -5,7 +5,8 @@ import { EXAMPLES } from '../src/level/examples.js';
 import { generateLevel } from '../src/level/generator.js';
 import { levelToTiled, levelFromTiled } from '../src/level/tiled.js';
 import { playtest } from '../src/engine/bot.js';
-import { Sim } from '../src/engine/sim.js';
+import { Sim, PHYS } from '../src/engine/sim.js';
+const PHYS_DASH = PHYS.dash;
 import { LevelBuilder } from '../src/level/builder.js';
 import { TILE } from '../src/core/units.js';
 
@@ -65,11 +66,11 @@ test('generator: deterministic, tall, multi-tiered and validated on both routes'
   for (let seed = 1; seed <= 8; seed++) {
     const L = generateLevel(ts, { seed, flow: (seed % 3) / 2, difficulty: (seed % 5) / 4 });
     assert.ok(L.meta.validated, `seed ${seed}`);
-    assert.ok(L.height >= 100 && L.width >= 300 && L.objects.some((o) => o.type === 'goal'));
+    assert.ok(L.height >= 100 && L.width >= 250 && L.objects.some((o) => o.type === "goal"));
     const names = L.meta.pieces.map((p) => p.piece);
     tiers += names.filter((n) => n.startsWith('tier')).length; basements += names.filter((n) => n === 'basement').length; tall += names.filter((n) => n === 'tallLoop').length;
     const rows = L.objects.filter((o) => o.type === 'gem').map((o) => o.y / TILE);
-    assert.ok(Math.max(...rows) - Math.min(...rows) > 30, `seed ${seed} spans ${Math.max(...rows) - Math.min(...rows)} rows`);
+    assert.ok(Math.max(...rows) - Math.min(...rows) > 20, `seed ${seed} spans ${Math.max(...rows) - Math.min(...rows)} rows`); // Act 1, the gentlest act
   }
   assert.ok(tiers >= 8 && basements >= 2 && tall >= 3, JSON.stringify({ tiers, basements, tall }));
 });
@@ -118,4 +119,53 @@ test('factory: belts carry, vents lift, presses only catch jumpers, acid kills',
   for (let i = 0; i < 200 && !sim.p.dead; i++) sim.step({ right: true });
   assert.ok(sim.p.dead);
   assert.ok(generateLevel(ts, { seed: 5, theme: 'factory' }).meta.pieces.some((q) => ['conveyor', 'acidVat', 'beltVat', 'press', 'ventShelf'].includes(q.piece)));
+});
+
+test('zones: three acts share a theme and name, and get longer and harder', () => {
+  const acts = [1, 2, 3].map((act) => generateLevel(ts, { seed: 77, act }));
+  assert.deepEqual(acts.map((L) => L.act), [1, 2, 3]);
+  assert.equal(new Set(acts.map((L) => L.theme)).size, 1);
+  assert.equal(new Set(acts.map((L) => L.name)).size, 1);
+  assert.ok(acts[0].meta.difficulty < acts[1].meta.difficulty && acts[1].meta.difficulty < acts[2].meta.difficulty);
+  assert.ok(acts[0].meta.length < acts[2].meta.length);
+  for (const L of acts) assert.ok(L.meta.validated, `act ${L.act}`);
+  assert.notEqual(generateLevel(ts, { seed: 78, validate: false }).name + generateLevel(ts, { seed: 78, validate: false }).theme, '');
+});
+
+test('loop-ramps: a chain of loops climbs and another drops, and both can be played through', () => {
+  const b = new LevelBuilder(ts, { height: 60, ground: 44 });
+  b.flat(10);
+  for (let i = 0; i < 3; i++) b.runUp(6).piece('loop6').flat(2).piece('ramp45_up_3').flat(3);
+  const top = b.g;
+  for (let i = 0; i < 3; i++) b.runUp(6).piece('loop6').flat(2).piece('sdrop').flat(3);
+  b.flat(4).goal();
+  const level = b.finish();
+  assert.equal(top, 44 - 9);
+  assert.equal(b.g, top + 12);
+  const r = playtest(ts, level, { trace: true });
+  assert.ok(r.ok, JSON.stringify({ ...r, path: undefined }));
+  const ys = r.path.map(([, y]) => y);
+  assert.ok(Math.min(...ys) < 35 * TILE && Math.max(...ys) > 46 * TILE, 'the run went up through the loops and back down');
+});
+
+test('spin dash: a long 45-degree ramp beats a runner but not a spin dash, and the bot works that out', () => {
+  const b = new LevelBuilder(ts, { height: 40, ground: 32 });
+  b.flat(12).piece('ramp45_up_12').flat(10).goal();
+  const level = b.finish();
+  let sim = new Sim(ts, level), top = Infinity;
+  for (let i = 0; i < 400; i++) { sim.step({ right: true }); top = Math.min(top, sim.p.y); }
+  assert.ok(level.spawn.y - top < 8 * TILE, 'running stalls part way up');
+  sim = new Sim(ts, level);
+  for (let i = 0; i < 30; i++) sim.step({});
+  for (let i = 0; i < 10 && !sim.p.crouch; i++) sim.step({ down: true });
+  assert.ok(sim.p.crouch, 'holding down while stopped crouches');
+  for (let k = 0; k < 8; k++) sim.step({ down: true, jump: k % 2 === 0 });
+  assert.ok(sim.p.grounded && sim.p.rev > 0, 'tapping jump while crouched revs instead of jumping');
+  sim.step({});
+  assert.ok(sim.p.gsp > PHYS_DASH, 'letting go launches');
+  top = Infinity;
+  for (let i = 0; i < 300; i++) { sim.step({ right: true }); top = Math.min(top, sim.p.y); }
+  assert.ok(level.spawn.y - top >= 12 * TILE, 'the spin dash reaches the top');
+  const r = playtest(ts, level);
+  assert.ok(r.ok, JSON.stringify(r));
 });

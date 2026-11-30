@@ -22,6 +22,9 @@ const SLOPE_FLOOR := 0.0875 * S     # gentler pull on floor-ish angles so 45 deg
 const SLIP := 2.5 * S               # below this speed you fall off walls and ceilings
 const BOOST := 10.0 * S
 const SPRING := 9.0 * S
+const DASH := 8.0 * S               # spin dash: launch at DASH + rev / 2; each jump tap adds REV_STEP
+const REV_MAX := 8.0 * S
+const REV_STEP := 2.0 * S
 const R := 14.0 * S                 # body radius
 const SENS := 10.0 * S              # sensor spread
 const VENT_CYCLE := 140
@@ -44,6 +47,7 @@ var events: Array = []
 var kill_y := PackedFloat32Array()
 var check = null                    # last checkpoint position, or null
 var _belt := 0.0
+var _down := false
 var frc := FRC                      # a level can change how the ground grips (ice): level.physics = {frc, dec} multipliers
 var dec := DEC
 
@@ -127,6 +131,7 @@ func reset(from_checkpoint: bool) -> void:
 		"x": float(start["x"]), "y": float(start["y"]), "xsp": 0.0, "ysp": 0.0, "gsp": 0.0, "ang": 0.0,
 		"grounded": false, "path": "A", "lock": 0, "jumping": false, "jump_held": false, "dead": false,
 		"won": false, "gems": 0, "spin": 0.0, "face": 1, "hit_wall": false, "why": "",
+		"crouch": false, "rev": 0.0, "skid": false,
 	}
 	frame = 0
 	frozen = false
@@ -221,7 +226,7 @@ func _angle_from(hit: Dictionary, mode: int) -> float:
 	return mode * 90.0
 
 
-func step(left: bool, right: bool, jump: bool) -> void:
+func step(left: bool, right: bool, jump: bool, down: bool = false) -> void:
 	if p.dead or p.won:
 		return
 	frame += 1
@@ -237,6 +242,7 @@ func step(left: bool, right: bool, jump: bool) -> void:
 		p.face = dir
 	var pressed: bool = jump and not p.jump_held
 	p.jump_held = jump
+	_down = down
 	if p.grounded:
 		_ground(dir, pressed)
 	else:
@@ -254,9 +260,36 @@ func step(left: bool, right: bool, jump: bool) -> void:
 
 func _ground(dir: int, jump_pressed: bool) -> void:
 	var mode := mode_of(p.ang)
+	# Spin dash: hold down while (nearly) stopped on level-ish ground to crouch, tap jump to rev
+	# up, let go of down to launch the way you face.
+	if p.crouch:
+		if not _down or mode != 0:
+			p.gsp = p.face * (DASH + minf(p.rev, REV_MAX) / 2.0)
+			p.crouch = false
+			p.rev = 0.0
+			events.append({"type": "dash", "x": p.x, "y": p.y + R})
+		else:
+			if jump_pressed:
+				p.rev = minf(REV_MAX, p.rev + REV_STEP)
+				events.append({"type": "rev", "x": p.x, "y": p.y + R})
+			p.rev -= p.rev / 32.0
+			p.spin += 0.3 + p.rev / (40.0 * S)
+			dir = 0
+			jump_pressed = false
+	elif _down and mode == 0 and absf(p.gsp) < 1.0 * S:
+		p.crouch = true
+		p.rev = 0.0
+		dir = 0
+		jump_pressed = false
 	var s := sin(deg_to_rad(p.ang))
 	if mode != 0 or absf(p.gsp) > 0.05 * S or absf(s) > 0.3 or dir != 0:
 		p.gsp -= (SLOPE_FLOOR if mode == 0 else SLOPE) * s
+	if dir != 0 and p.gsp * dir < 0 and absf(p.gsp) > 4.0 * S and mode == 0: # for the skid sound
+		if not p.skid:
+			events.append({"type": "brake", "x": p.x, "y": p.y + R})
+		p.skid = true
+	else:
+		p.skid = false
 	if dir != 0:
 		if p.gsp * dir < 0:
 			p.gsp += dec * dir
@@ -275,6 +308,7 @@ func _ground(dir: int, jump_pressed: bool) -> void:
 		p.grounded = false
 		p.jumping = true
 		p.ang = 0.0
+		events.append({"type": "jump", "x": p.x, "y": p.y})
 		return
 	var n := maxi(1, int(ceil(absf(p.gsp) / (3.0 * S))))
 	_belt = 0.0
@@ -314,6 +348,8 @@ func _ground(dir: int, jump_pressed: bool) -> void:
 
 
 func _leave() -> void:
+	p.crouch = false
+	p.rev = 0.0
 	var a := deg_to_rad(p.ang)
 	p.xsp = p.gsp * cos(a)
 	p.ysp = -p.gsp * sin(a)
@@ -418,7 +454,10 @@ func _objects(jump: bool) -> void:
 		if type == "flyer":
 			o.y = o.y0 + roundf(sin((frame + o.x) / 22.0) * 0.9 * TILE)
 		elif type == "vent": # steam vent: a spring that only fires part of the time
+			var was: bool = o.on
 			o.on = posmod(frame + int(o.get("phase", 0)), VENT_CYCLE) < VENT_ON
+			if o.on and not was:
+				events.append({"type": "vent", "x": o.x + H, "y": o.y})
 			if o.on and absf(p.x - (o.x + H)) < R + 6.0 * S and p.y > o.y - 3 * TILE and p.y < o.y + TILE:
 				p.ysp = -9.5 * S
 				p.xsp = (p.gsp if p.grounded else p.xsp) * 0.2
@@ -427,7 +466,10 @@ func _objects(jump: bool) -> void:
 				p.ang = 0.0
 			continue
 		elif type == "crusher": # press: stops short of the floor, so it only gets you if you jump
+			var e0: float = o.ext
 			o.ext = crusher_ext(frame + int(o.get("phase", 0))) * float(o.reach)
+			if o.ext >= float(o.reach) and e0 < float(o.reach):
+				events.append({"type": "slam", "x": o.x + TILE, "y": o.y + o.ext})
 			if p.x + R > o.x and p.x - R < o.x + 2 * TILE and p.y - R < o.y + o.ext and p.y + R > o.y:
 				_die("crushed")
 			continue
@@ -455,7 +497,7 @@ func _objects(jump: bool) -> void:
 			var power = o.get("power")
 			p.ysp = -(float(power) * S if power != null else SPRING)
 			p.xsp = (p.gsp if p.grounded else p.xsp) * 0.2
-			events.append({"type": "boost", "x": p.x, "y": p.y})
+			events.append({"type": "spring", "x": p.x, "y": p.y})
 			p.grounded = false
 			p.jumping = false
 			p.ang = 0.0

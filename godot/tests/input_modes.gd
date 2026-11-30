@@ -92,6 +92,22 @@ func _initialize() -> void:
 	await frames(3)
 	check("R1 goes to the next level", main.level_no == lv + 1)
 	main.phase = "play"
+	await frames(90) # stand still, then spin dash with the d-pad and A
+	var x1: float = main.sim.p.x
+	joy_button(JOY_BUTTON_DPAD_DOWN, true)
+	await frames(4)
+	check("d-pad down while stopped crouches", main.sim.p.crouch)
+	for i in 4:
+		joy_button(JOY_BUTTON_A, true)
+		await frames(1)
+		joy_button(JOY_BUTTON_A, false)
+		await frames(1)
+	check("A while crouched revs instead of jumping", main.sim.p.grounded and main.sim.p.rev > 0.0)
+	joy_button(JOY_BUTTON_DPAD_DOWN, false)
+	await frames(2)
+	check("letting go of down launches a spin dash", absf(main.sim.p.gsp) > Sim.DASH and not main.sim.p.crouch)
+	check("the down button is on the touch overlay", touch.buttons().has("down"))
+	check("sound effects loaded", main.sfx.sounds.size() >= 30 and main.sfx.sounds.has("spin"))
 
 	Input.joy_connection_changed.emit(0, true)
 	await frames(2)

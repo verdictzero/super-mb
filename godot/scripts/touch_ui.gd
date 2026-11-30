@@ -47,8 +47,9 @@ func buttons() -> Dictionary:
 	var s := get_viewport().get_visible_rect().size
 	var u := s.y / 720.0
 	return {
-		"left": [Vector2(140 * u, s.y - 140 * u), 92.0 * u, "<", true],
-		"right": [Vector2(350 * u, s.y - 140 * u), 92.0 * u, ">", true],
+		"left": [Vector2(120 * u, s.y - 175 * u), 82.0 * u, "<", true],
+		"right": [Vector2(370 * u, s.y - 175 * u), 82.0 * u, ">", true],
+		"down": [Vector2(245 * u, s.y - 72 * u), 62.0 * u, "v", true],
 		"jump": [Vector2(s.x - 170 * u, s.y - 160 * u), 120.0 * u, "JUMP", true],
 		"next": [Vector2(s.x - 70 * u, 64 * u), 46.0 * u, "NEXT", false],
 		"bot": [Vector2(s.x - 180 * u, 64 * u), 46.0 * u, "BOT", false],
@@ -93,7 +94,7 @@ func _input(event: InputEvent) -> void:
 		queue_redraw()
 	elif event is InputEventScreenDrag and held.has(event.index):
 		var key := _button_at(event.position)
-		if (key == "left" or key == "right") and held[event.index] != "jump" and held[event.index] != key:
+		if key in ["left", "right", "down"] and held[event.index] != "jump" and held[event.index] != key:
 			held[event.index] = key
 			queue_redraw()
 
@@ -112,6 +113,8 @@ func _draw() -> void:
 		if key == "left" or key == "right": # arrow
 			var d := -1.0 if key == "left" else 1.0
 			draw_colored_polygon(PackedVector2Array([c + Vector2(d * r * 0.42, 0), c + Vector2(-d * r * 0.26, -r * 0.4), c + Vector2(-d * r * 0.26, r * 0.4)]), Color(1, 1, 1, 0.85))
+		elif key == "down": # down arrow: crouch, and with jump taps, spin dash
+			draw_colored_polygon(PackedVector2Array([c + Vector2(0, r * 0.42), c + Vector2(-r * 0.4, -r * 0.26), c + Vector2(r * 0.4, -r * 0.26)]), Color(1, 1, 1, 0.85))
 		else:
 			var size := int(r * (0.36 if all[key][3] else 0.42))
 			var w := font.get_string_size(all[key][2], HORIZONTAL_ALIGNMENT_LEFT, -1, size).x

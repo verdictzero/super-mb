@@ -183,6 +183,19 @@ const FLOW = {
     if (r.chance(d * 0.5)) b.spikes(1, n - 2);
     b.flat(n);
   },
+  // --- loop-ramps: loops that sit on rises and drops, so the route goes up and down through them ---
+  hillLoop(b, r) { // climb a rolling hill, loop at the crest, roll back down
+    if (b.g - 2 < b.gMin) return false;
+    run(b, 4); b.piece('roll_up').gemsOnLast().flat(1);
+    const name = r.chance(0.5) ? 'loop10' : 'loop6';
+    b.runUp(5).piece(name).gemsInLoop(name === 'loop10' ? 10 : 6).flat(2).piece('roll_down').gemsOnLast().flat(4);
+  },
+  loopStep(b, r) { // a loop that hands you up a ramp, or down an S-drop, onto the next level
+    const up = b.g - b.base >= 0 ? r.chance(0.7) : r.chance(0.3);
+    if (up ? b.g - 3 < b.gMin : b.g + 4 > b.gMax) return false;
+    run(b, 6).piece('loop6').gemsInLoop(6).flat(2);
+    if (up) b.piece('ramp45_up_3').gems(3, 2, 1).flat(4); else b.piece('sdrop').gemsOnLast().flat(5);
+  },
   speedway(b, r, d) { run(b, 4); const n = r.int(6, 10); b.gems(n - 2, 1, 1); if (r.chance(d * 0.5)) b.spikes(1, n - 2); b.flat(n); },
 };
 // how each piece moves the ground: used to steer back toward the baseline height
@@ -231,6 +244,19 @@ const ASCENT = {
   },
 };
 // Ways down.
+// loop-ramp connectors: a chain of loops, each one handing you a step higher or lower
+ASCENT.loopLadder = (b, r) => {
+  const n = r.int(2, 3);
+  let done = 0;
+  for (let i = 0; i < n; i++) {
+    const name = i === n - 1 && r.chance(0.5) ? 'loop10' : 'loop6', rise = r.chance(0.5) ? 3 : 2;
+    if (b.g - rise < b.gMin || b.g - RULES.loopHeadroom[name] < 3) break;
+    run(b, 6).piece(name).gemsInLoop(name === 'loop10' ? 10 : 6).flat(2).piece(`ramp45_up_${rise}`).gems(3, 2, 1).flat(3);
+    done++;
+  }
+  if (!done) return false;
+  b.flat(4);
+};
 const DESCENT = {
   plunge(b, r) { // straight drop off a cliff, gems marking the fall line
     const n = r.int(10, 18);
@@ -249,13 +275,40 @@ const DESCENT = {
     b.flat(3).piece('sdrop').gemsOnLast().flat(2).piece('sdrop').gemsOnLast().flat(2).piece('qp_down').gems(5, 1, 1).flat(r.int(8, 10));
   },
 };
+// Spin-dash ramps: a long 45-degree slope between two levels of the route. Running at top speed
+// gets you about two thirds of the way up, so climbing it takes a spin dash (or speed you bring
+// with you); going the other way you roll down it into a loop.
+ASCENT.spinRamp = (b, r) => {
+  const h = r.chance(0.5) ? 12 : 9;
+  if (b.g - h < b.gMin) return false;
+  b.flat(2).deco('sign', 2).gems(3, 1, 3).flat(7); // room to stop and charge
+  b.piece(`ramp45_up_${h}`).gemsOnLast().flat(r.int(7, 9));
+};
+DESCENT.spinSlope = (b, r) => {
+  const h = r.chance(0.5) ? 12 : 9;
+  if (b.g + h > b.gMax) return false;
+  b.flat(4).piece(`ramp45_down_${h}`).gemsOnLast().flat(3);
+  const name = h === 12 ? 'loop10' : 'loop6';
+  b.piece(name).gemsInLoop(name === 'loop10' ? 10 : 6).flat(r.int(6, 8));
+};
+DESCENT.loopCascade = (b, r) => {
+  const n = r.int(2, 3);
+  let done = 0;
+  for (let i = 0; i < n; i++) {
+    if (b.g + 4 > b.gMax || b.g - RULES.loopHeadroom.loop6 < 3) break;
+    run(b, 6).piece('loop6').gemsInLoop(6).flat(2).piece('sdrop').gemsOnLast().flat(3);
+    done++;
+  }
+  if (!done) return false;
+  b.flat(5);
+};
 function tallLoop(b, r) {
   const name = b.g - RULES.loopHeadroom.loop18 >= 3 && r.chance(0.5) ? 'loop18' : 'loop14';
   if (b.g - RULES.loopHeadroom[name] < 3) return false;
   run(b, 8).piece(name).gemsInLoop(name === 'loop18' ? 18 : 14).flat(r.int(5, 8));
 }
 
-const FLOW_W = (d) => ({ rollers: 2, hill: 1.5, loop: 2, kicker: 1.2 + d, quarterPipe: 1, sDrop: 1.2, dropIn: 0.6, speedway: 0.8, doubleLoop: 1 + d, halfPipe: 1.5, wave: 1.5, loopKicker: 1 + d, rampJump: 1.2, skyway: 1.5 });
+const FLOW_W = (d) => ({ hillLoop: 2.5, loopStep: 2.5, rollers: 2, hill: 1.5, loop: 2, kicker: 1.2 + d, quarterPipe: 1, sDrop: 1.2, dropIn: 0.6, speedway: 0.8, doubleLoop: 1 + d, halfPipe: 1.5, wave: 1.5, loopKicker: 1 + d, rampJump: 1.2, skyway: 1.5 });
 const BLOCK_W = (d) => ({ stroll: 0.8, blockRow: 1.5, pipes: 1.5, pit: 1 + d, stairPit: 1 + d, ledgeUp: 1.2, ledgeDown: 1.2, spikes: d, plankPit: 1.5 * d, springShelf: 0.8, upperDeck: 2.5, brickTiers: 1.5, towers: 1.5, pipePit: 1 + d, bridge: 1.5, tunnel: 1.5, spikeTrench: 1.5 * d });
 // extra weights when the theme is the factory
 const FACTORY_W = new Map();
@@ -355,12 +408,25 @@ const ZONE_NAMES = {
 };
 const THEME_PHYSICS = { frost: { frc: 0.3, dec: 0.5 } }; // ice: you keep sliding and brake slowly
 
+// A zone is three acts that share a seed, theme and name. The seed alone decides the zone; the
+// act decides the layout, which gets longer, harder and more vertical from Act 1 to Act 3.
+export function zoneFor(seed, theme = null) {
+  const rng = makeRng((seed * 7919 + 13) >>> 0);
+  const t = theme || rng.pick(Object.keys(ZONE_NAMES));
+  const mid = rng.pick(['speedway', 'climb', 'dive']);
+  return { theme: t, name: rng.pick(ZONE_NAMES[t]), styles: ['classic', mid, rng.pick(['maze', 'climb', 'dive'].filter((x) => x !== mid))] };
+}
+const ACTS = [
+  { difficulty: 0.8, length: 0.85, vertical: 0.9, plus: 0 },
+  { difficulty: 1, length: 1, vertical: 1, plus: 0 },
+  { difficulty: 1.2, length: 1.15, vertical: 1.2, plus: 0.1 },
+];
+
 function build(ts, seed, o) {
   const rng = makeRng(seed);
-  const theme = o.theme || rng.pick(Object.keys(ZONE_NAMES));
-  const styleName = o.style || rng.pick(['classic', 'classic', 'speedway', 'climb', 'dive', 'maze']), st = STYLES[styleName];
+  const theme = o.theme, styleName = o.style, st = STYLES[styleName];
   o = { ...o, flow: st.flow ?? o.flow, vertical: o.vertical * (st.vertical ?? 1), basements: st.basements, loops: st.loops };
-  const zone = rng.pick(ZONE_NAMES[theme]), act = 1 + (o.seed % 3);
+  const zone = o.zone, act = o.act;
   const b = new LevelBuilder(ts, { name: zone, theme, height: HEIGHT, ground: st.start });
   b.log = []; b.depth = SLAB;
   b.flat(9);
@@ -374,7 +440,8 @@ function build(ts, seed, o) {
     const room = up0(b.g), up = room !== null ? room : st.dir !== 0 ? st.dir > 0 : rng.chance(0.5);
     const table = up ? ASCENT : DESCENT, moves = 1 + (rng.chance(o.vertical) ? 1 : 0);
     for (let i = 0, guard = 0; i < moves && guard < 8; guard++) {
-      const name = rng.pick(Object.keys(table)), x0 = b.x;
+      const featured = up ? ['loopLadder', 'spinRamp'] : ['loopCascade', 'spinSlope']; // loop-ramps and spin ramps get extra weight
+      const name = rng.chance(0.5) ? rng.pick(featured) : rng.pick(Object.keys(table)), x0 = b.x;
       if (table[name](b, rng, d) === false) continue;
       b.log.push({ piece: name, x: x0 }); i++;
     }
@@ -390,11 +457,17 @@ function build(ts, seed, o) {
   return level;
 }
 
+// opts.act (1-3) picks the act of the zone that opts.seed names; see zoneFor and ACTS.
 export function generateLevel(ts, opts = {}) {
-  const o = { seed: 1, length: 360, difficulty: 0.5, flow: 0.5, vertical: 0.7, theme: null, style: null, validate: true, attempts: 8, ...opts };
+  const base = { seed: 1, act: 1, length: 360, difficulty: 0.5, flow: 0.5, vertical: 0.7, theme: null, style: null, validate: true, attempts: 8, ...opts };
+  const act = clamp(Math.round(base.act), 1, 3), A = ACTS[act - 1], z = zoneFor(base.seed, base.theme);
+  const o = {
+    ...base, act, theme: z.theme, zone: z.name, style: base.style || z.styles[act - 1],
+    difficulty: clamp(base.difficulty * A.difficulty + A.plus, 0, 1), length: Math.round(base.length * A.length), vertical: base.vertical * A.vertical,
+  };
   let level, test = null;
   for (let attempt = 0; attempt < o.attempts; attempt++) {
-    level = build(ts, (o.seed * 2654435761 + attempt * 97) >>> 0, o);
+    level = build(ts, (o.seed * 2654435761 + act * 7777 + attempt * 97) >>> 0, o);
     if (!o.validate) { attempt = o.attempts; break; }
     // two runs: one taking every lift to the upper tiers, one ignoring them and staying low
     test = playtest(ts, level);
@@ -403,6 +476,6 @@ export function generateLevel(ts, opts = {}) {
     test = { ok: test.ok && low.ok };
     if (test.ok) break;
   }
-  Object.assign(level.meta, { seed: o.seed, length: o.length, difficulty: o.difficulty, flow: o.flow, vertical: o.vertical });
+  Object.assign(level.meta, { seed: o.seed, act, options: { length: base.length, difficulty: base.difficulty, flow: base.flow, vertical: base.vertical, theme: base.theme, style: base.style }, length: o.length, difficulty: o.difficulty, flow: o.flow, vertical: o.vertical });
   return level;
 }

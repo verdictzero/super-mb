@@ -26,7 +26,7 @@ lollipop trees, lit skylines, stepped pyramids). The three themes are Garden, Ne
 | `assets/shaders/*.frag` | The CRT television shader passes |
 | `assets/tileset.tsj` | Tiled tileset (names, kinds, loop path and angles as tile properties) |
 | `assets/tileset.json` | Engine metadata: per-tile pixel masks, surface angles, autotile table, prefab stamps |
-| `levels/*.tmj` | Four hand-made levels and seven generated ones (one per zone), in Tiled JSON |
+| `levels/*.tmj` | Four hand-made levels and seven generated zones of three acts each, in Tiled JSON |
 | `demo/index.html` | Self-contained playable demo: open it in a browser |
 | `src/tileset/` | Tileset generator |
 | `src/level/` | Level builder, example levels, generator, Tiled import/export |
@@ -95,6 +95,24 @@ snow-capped peaks; the ground is slippery, so you keep sliding and brake slowly)
 banks at three depths, floating islands, balloons) and **Ruins** (desert sun, pyramids, stepped
 temples, a broken colonnade). A level can carry `physics: { frc, dec }` multipliers; Frost uses them.
 
+**Zones have three acts.** `generateLevel(ts, { seed, act })`: the seed alone picks the zone's
+theme and name (`zoneFor`), and `act` (1-3) picks the layout. Act 1 is a `classic` layout, Act 2 one
+of `speedway`, `climb` or `dive`, Act 3 one of `maze`, `climb` or `dive`; each act is longer, harder
+and more vertical than the one before. The web demo and the Godot port go from an act's tally to the
+next act, and from Act 3 to the next zone.
+
+**Spin dash and spin-dash ramps.** Stop, hold down to crouch, tap jump to rev (each tap adds
+speed), let go of down to launch the way you face. `spinRamp` connectors join two levels of the
+route with a long 45° ramp (9 or 12 tiles high): running at top speed gets about 4 tiles up before
+you slide back, a spin dash clears it. `spinSlope` is the same ramp going down, into a loop at the
+bottom. Both work in either direction. The bot tries a spin dash whenever it stops making progress,
+so levels with these ramps still validate.
+
+**Loop-ramps** are loops built into rises and drops, so the route goes up or down a step at every
+loop: `hillLoop` (a loop on the crest of a rolling hill), `loopStep` (a loop that hands you up a 45°
+ramp or down an S-drop), and two connectors between tiers, `loopLadder` (two or three loops, each
+one 2-3 tiles higher) and `loopCascade` (two or three loops, each followed by a 4-tile S-drop).
+
 **Layouts** (`style` option, `STYLES` in `src/level/generator.js`) set a level's overall shape,
 independent of its zone: `classic` (mixed), `speedway` (mostly flow terrain and tall loops, few
 tiers), `climb` (starts at the bottom and every connector goes up), `dive` (starts at the top and
@@ -130,7 +148,7 @@ physics and look. Open the folder in the Godot editor and press Play.
 | `godot/scripts/player_view.gd` | The head-in-a-sphere player with squash and stretch, drawn smooth at twice the art resolution |
 | `godot/scripts/main.gd` | Loading, input, the viewport chain for the CRT shader, HUD |
 | `godot/shaders/crt_*.gdshader` | The four CRT passes in Godot's shading language |
-| `godot/assets/` | Baked by `npm run build`: tile sheets, backdrops, set pieces, the head, all tables, and 11 levels as JSON |
+| `godot/assets/` | Baked by `npm run build`: tile sheets, backdrops, set pieces, the head, all tables, and 25 levels as JSON |
 
 On a touch screen the game shows on-screen controls (`godot/scripts/touch_ui.gd`): left and right
 under the left thumb, jump under the right, and small buttons for retry, CRT, bot and next level.
@@ -154,7 +172,7 @@ Checked with Godot 4.3:
 
 - **Physics parity**: `godot/tests/parity.gd` and `scripts/parity.js` play every baked level with the
   bot and print the finishing frame, gems and final position. The two outputs are identical on all
-  11 levels.
+  the shipped levels.
 - **Rendering**: run under a virtual display with the OpenGL renderer, the level, backdrop, set
   pieces, player and all four CRT passes draw with no script or shader errors.
   `godot --path godot -- --shot=out.png --frames=200 --bot [--nocrt] [--level=3]` saves a frame.
@@ -162,6 +180,17 @@ Checked with Godot 4.3:
 Known limit: the bot's look-ahead is much slower in GDScript than in JavaScript (about 25 ms per
 frame on average on the test machine), so auto-play (B) can run below full speed. Playing by hand
 is unaffected.
+
+## Sound effects (Godot)
+
+`godot/scripts/sfx.gd` loads every `.wav` in `godot/assets/sfx/` by file name; `EVENT_SOUNDS` in
+`godot/scripts/main.gd` says which game event plays which sound (jump, gem, spring, booster and
+spin dash, enemy, bonus block, brick, checkpoint, skid, steam vent and press when on screen, death,
+goal, and the tally count). The spin dash rev rises in pitch as it charges. V mutes.
+
+The files are the owner-supplied Sonic 1 rips listed in `godot/assets/sfx/SOURCE.txt`. They are
+Sega's audio, so builds that include them are for personal use; replace the files (same names) for
+anything shared publicly. The web demo has no sound.
 
 ## Factory zone
 

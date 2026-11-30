@@ -48,10 +48,36 @@ function best(sim, delay) {
   return b;
 }
 
+// Spin dash from a standstill: hold down until crouched, tap jump `revs` times, let go of down.
+const dashPlan = (revs = 4) => ({ stage: 'stop', t: 0, revs });
+function dashInput(plan, p) {
+  if (plan.stage === 'stop') {
+    if (p.crouch) { plan.stage = 'rev'; plan.t = 0; } else { if (++plan.t > 150) return null; return { down: true }; }
+  }
+  if (plan.stage === 'rev') {
+    const t = plan.t++;
+    if (t < plan.revs * 2) return { down: true, jump: t % 2 === 0 };
+    plan.stage = 'go';
+    return { right: true };
+  }
+  return null;
+}
+function tryDash(sim) {
+  const f = sim.fork(), plan = dashPlan();
+  for (let i = 0; i < 360; i++) {
+    const inp = dashInput(plan, f.p) || { right: true };
+    f.step(inp);
+    if (f.p.dead || f.p.won) break;
+  }
+  return { dead: f.p.dead, won: f.p.won, x: f.p.won ? Infinity : f.p.x };
+}
+
 export class Bot {
-  constructor() { this.hold = 0; this.air = 1; }
+  constructor() { this.hold = 0; this.air = 1; this.plan = null; this.bestX = -Infinity; this.since = 0; }
   input(sim) {
     const p = sim.p;
+    if (this.plan) { const inp = dashInput(this.plan, p); if (inp) return inp; this.plan = null; }
+    if (p.x > this.bestX + 4 * S) { this.bestX = p.x; this.since = 0; } else this.since++;
     if (!p.grounded) { // steer: keep right unless that landing is fatal, then try drifting or pulling back
       if (sim.frame % 4 === 0) {
         this.air = 1;
@@ -62,6 +88,11 @@ export class Bot {
     }
     this.hold = 0; this.air = 1;
     if (p.jumpHeld || modeOf(p.ang) !== 0) return { right: true }; // release before the next press
+    if (this.since > 120) { // getting nowhere (say, sliding back down a steep ramp): try a spin dash
+      this.since = 0;
+      const d = tryDash(sim);
+      if (!d.dead && (d.won || d.x > this.bestX + 48 * S)) { this.plan = dashPlan(); return dashInput(this.plan, p); }
+    }
     if (sim.loops.some((L) => p.x > L.x && p.x < L.x + L.w && p.y > L.y && p.y < L.y + L.h + 16 * S)) return { right: true }; // inside a loop: just run
     const base = coast(sim, 90);
     if (base.won || (!base.dead && base.x - p.x >= 8 * S)) return { right: true };

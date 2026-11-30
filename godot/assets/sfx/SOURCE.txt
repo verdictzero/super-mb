@@ -1,0 +1,43 @@
+Sound effects supplied by the project owner: Sonic the Hedgehog (Sega, 1991) sound effects as
+ripped by Mr Lange ("Sonic Sounds Complete"). They are Sega's copyrighted audio, included here
+for personal use only. Replace them (same file names) before distributing builds publicly.
+
+File            Original  Label
+jump            S1_A0     Jump
+checkpoint      S1_A1     Checkpoint
+spikes_toggle   S1_A2     Spikes On/Off
+death           S1_A3     Death (Common)
+brake           S1_A4     Brake
+push_block_alt  S1_A5     Alternate Unused Push Block Variant 1
+death_spikes    S1_A6     Death (Spikes)
+push_block      S1_A7     Push Block
+goal_block      S1_A8     Goal Block
+reverse         S1_A9     Reverse
+water           S1_AA     Enter/Exit Water
+boss_hit        S1_AC     Boss Hit
+air_bubble      S1_AD     Air Bubble
+fireball        S1_AE     Fireball
+shield          S1_AF     Shield
+buzz_saw        S1_B0     Buzz Saw
+electric_arc    S1_B1     Electric Arc
+drown           S1_B2     Drown
+flamethrower    S1_B3     Flamethrower
+bumper          S1_B4     Bumper
+ring            S1_B5     Ring
+spikes_move     S1_B6     Spikes Move
+push            S1_B7     Push
+spikes_move_alt S1_B8     Alternate Spikes Move
+collapse        S1_B9     Collapse
+gem_block       S1_BA     Gem Block
+flapping_door   S1_BB     Flapping Door
+speed_chute     S1_BC     Speed Chute
+slam            S1_BD     Slam
+spin            S1_BE     Spin Attack
+badnik_destroyed S1_C1    Badnik Destroyed
+special_ring    S1_C3     Special Ring
+bomb_explode    S1_C4     Bomb Explode
+tally           S1_C5     Tally
+ring_loss       S1_C6     Ring Loss
+fire_burn       S1_C8     Fire Burn
+spring          S1_CC     Spring
+point_add       S1_CD     Point Add; Button Activate
