@@ -459,7 +459,7 @@ function build(ts, seed, o) {
 
 // opts.act (1-3) picks the act of the zone that opts.seed names; see zoneFor and ACTS.
 export function generateLevel(ts, opts = {}) {
-  const base = { seed: 1, act: 1, length: 360, difficulty: 0.5, flow: 0.5, vertical: 0.7, theme: null, style: null, validate: true, attempts: 8, ...opts };
+  const base = { seed: 1, act: 1, length: 1080, difficulty: 0.5, flow: 0.5, vertical: 0.7, theme: null, style: null, validate: true, attempts: 8, ...opts };
   const act = clamp(Math.round(base.act), 1, 3), A = ACTS[act - 1], z = zoneFor(base.seed, base.theme);
   const o = {
     ...base, act, theme: z.theme, zone: z.name, style: base.style || z.styles[act - 1],

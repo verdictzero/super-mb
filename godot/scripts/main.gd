@@ -41,6 +41,7 @@ var phase_t := 0
 var score := 0
 var play_time := 0
 var tally := {}
+var skip := false          # set by any key, button or tap during the tally
 var parts: Array = []
 var morph := {"v": 0.0, "vel": 0.0, "axis": 0.0, "lean": 0.0, "lag": 0.0, "was_jumping": false, "was_grounded": true}
 
@@ -231,6 +232,8 @@ var pad_stick_y := {}   # device -> left stick y
 
 
 func _input(event: InputEvent) -> void:
+	if phase == "tally" and event.is_pressed() and not event.is_echo() and (event is InputEventKey or event is InputEventJoypadButton or event is InputEventScreenTouch or event is InputEventMouseButton):
+		skip = true
 	if event is InputEventJoypadButton:
 		var key := "%d:%d" % [event.device, event.button_index]
 		if event.pressed:
@@ -348,6 +351,19 @@ func _physics_process(_delta: float) -> void:
 			phase = "tally"
 			phase_t = 0
 			tally = {"time": _time_bonus(play_time), "gems": int(p.gems) * 100, "total": score, "done": 0}
+		if skip: # count everything in at once; a second press moves on
+			skip = false
+			if tally.done == 0:
+				tally.total += tally.time + tally.gems
+				tally.time = 0
+				tally.gems = 0
+				score = tally.total
+				phase_t = maxi(phase_t, 111)
+				tally.done = phase_t
+				sfx.play("tally")
+			else:
+				load_level(level_no + 1)
+				return
 		phase_t += 1
 		if phase_t > 110:
 			var moved := _take("time")
@@ -403,6 +419,7 @@ func _process(_delta: float) -> void:
 
 func _start_act() -> void:
 	phase = "intro"
+	skip = false
 	phase_t = 0
 	score = 0
 	play_time = 0

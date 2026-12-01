@@ -194,17 +194,17 @@ func _title_card(t: int, lvl: Dictionary) -> void:
 	draw_rect(Rect2(bx, 0, 200, view.y), red)
 	_saw(Vector2(bx + 200, 0), Vector2(bx + 200, view.y), 30, Vector2(1, 0), red)
 	var yx := view.x * (1.0 - k)
-	draw_rect(Rect2(yx, 330, view.x, 120), yellow)
-	_saw(Vector2(yx, 330), Vector2(yx + view.x, 330), 30, Vector2(0, -1), yellow)
+	draw_rect(Rect2(yx, 330, view.x, 120), yellow) # solid bar along the bottom
 	_label("SUPER MB", bx + 22, 96, 22, Color.WHITE)
 	var zone := String(lvl.get("name", "")).to_upper()
 	_label(zone, view.x - 30 + 700.0 * (1.0 - _ease((t - 6) / float(main.INTRO_IN)) * (1.0 - o)), 196, 60, Color.WHITE, 2)
 	_label("ZONE", view.x - 30 + 700.0 * (1.0 - _ease((t - 14) / float(main.INTRO_IN)) * (1.0 - o)), 258, 46, Color.WHITE, 2)
-	var ay := 392.0 + 200.0 * (1.0 - _ease((t - 20) / float(main.INTRO_IN)) * (1.0 - o))
-	draw_circle(Vector2(view.x / 2.0 + 4, ay + 4), 50, Color(0.08, 0.04, 0.18))
-	draw_circle(Vector2(view.x / 2.0, ay), 50, red)
-	_label("ACT", view.x / 2.0, ay - 14, 20, yellow, 1)
-	_label(str(int(lvl.get("act", 1))), view.x / 2.0, ay + 34, 50, Color.WHITE, 1)
+	var ay := 390.0 + 200.0 * (1.0 - _ease((t - 20) / float(main.INTRO_IN)) * (1.0 - o))
+	var ax := view.x - 90.0 # act badge, bottom right
+	draw_circle(Vector2(ax + 4, ay + 4), 50, Color(0.08, 0.04, 0.18))
+	draw_circle(Vector2(ax, ay), 50, red)
+	_label("ACT", ax, ay - 14, 20, yellow, 1)
+	_label(str(int(lvl.get("act", 1))), ax, ay + 34, 50, Color.WHITE, 1)
 
 
 ## Score tally: heading and rows slide in, then the bonuses drain into the total.

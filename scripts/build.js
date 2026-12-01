@@ -70,15 +70,15 @@ out('assets/tileset.json', json({
 const levels = EXAMPLES.map((e) => ({ id: e.id, level: e.build(ts) }));
 // one generated zone per theme, all three acts of each (previews only for Act 1)
 for (const [seed, theme] of [[7, 'meadow'], [21, 'cavern'], [1984, 'dusk'], [303, 'factory'], [404, 'frost'], [505, 'sky'], [606, 'ruins']]) {
-  for (const act of [1, 2, 3]) levels.push({ id: `${theme}-act${act}`, level: generateLevel(ts, { seed, act, theme }), preview: act === 1 });
+  for (const act of [1, 2, 3]) levels.push({ id: `${theme}-act${act}`, level: generateLevel(ts, { seed, act, theme }), preview: act === 1, zone: true });
 }
 for (const dir of ['levels', 'docs']) for (const f of fs.readdirSync(path.join(root, dir))) if (/^(generated-|\w+-act\d)/.test(f)) fs.rmSync(path.join(root, dir, f)); // stale outputs
 for (const { id, level, preview = true } of levels) {
   const test = playtest(ts, level);
   console.log(`${id}: ${level.width}x${level.height}, bot ${test.ok ? `finished in ${test.frames} frames` : `FAILED (${test.reason} at x=${test.x})`}`);
+  if (!preview) continue; // Tiled files and previews for the hand-made levels and each zone's Act 1
   out(`levels/${id}.tmj`, json(levelToTiled(ts, level)));
-  if (!preview) continue;
-  const im = renderLevel(ts, level, level.theme, level.height > 40 ? 2 : 1);
+  const im = renderLevel(ts, level, level.theme, level.height > 40 ? 4 : 1);
   out(`docs/${id}.png`, encodePNG(im.w, im.h, im.rgba));
 }
 
@@ -90,7 +90,8 @@ for (const { id, level, preview = true } of levels) {
   out(`${G}/themes.json`, json(Object.fromEntries(Object.entries(THEMES).map(([k, t]) => [k, { label: t.label, sky: skyBands(k), colors: t.colors }]))));
   const index = [];
   const more = [];
-  for (const { id, level } of [...levels, ...more]) {
+  // play order: every zone's three acts in turn, then the hand-made levels as bonus stages
+  for (const { id, level } of [...levels.filter((l) => l.zone), ...levels.filter((l) => !l.zone), ...more]) {
     index.push({ id, name: level.name, theme: level.theme });
     out(`${G}/levels/${id}.json`, json({ name: level.name, act: level.act || 1, physics: level.physics, theme: level.theme, width: level.width, height: level.height, terrain: Array.from(level.terrain), decor: Array.from(level.decor), objects: level.objects, props: level.props || [], spawn: level.spawn }));
   }
@@ -101,7 +102,8 @@ for (const { id, level, preview = true } of levels) {
 for (const [name, text] of Object.entries({ 'crt.vert': VERT, 'crt-1-signal.frag': SIGNAL_FRAG, 'crt-2-phosphor.frag': PHOSPHOR_FRAG, 'crt-3-blur.frag': BLUR_FRAG, 'crt-4-tube.frag': TUBE_FRAG })) out(`assets/shaders/${name}`, text.trimStart() + '\n');
 
 // playable demo: one self-contained HTML file
-const bundle = await build({ entryPoints: [path.join(root, 'src/web/main.js')], bundle: true, format: 'iife', minify: true, write: false, target: 'es2020' });
+const worker = await build({ entryPoints: [path.join(root, 'src/web/gen-worker.js')], bundle: true, format: 'iife', minify: true, write: false, target: 'es2020' });
+const bundle = await build({ entryPoints: [path.join(root, 'src/web/main.js')], bundle: true, format: 'iife', minify: true, write: false, target: 'es2020', define: { __GEN_WORKER__: JSON.stringify(worker.outputFiles[0].text) } });
 const page = fs.readFileSync(path.join(root, 'src/web/page.html'), 'utf8').replace('/*__BUNDLE__*/', () => bundle.outputFiles[0].text.replace(/<\/script/g, '<\\/script'));
 out('demo/index.html', `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n</head>\n<body>\n${page}\n</body>\n</html>\n`);
 const frag = process.argv.indexOf('--fragment');

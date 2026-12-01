@@ -95,7 +95,7 @@ kbd { font: 12px var(--mono); border: 1px solid var(--line); border-bottom-width
 
   <section aria-label="Generator">
     <h2>Generate a level</h2>
-    <p>Generating takes a second or two: the level is built and then played through twice by the bot.</p>
+    <p>Generating takes a few seconds: the level is built and then played through twice by the bot. The game keeps running meanwhile. During the score tally, press any key or tap to count it in at once, and again to go straight on.</p>
     <div class="panel">
       <div class="fields">
         <label for="seed">Seed<input id="seed" type="number" min="1" max="999999" value="1984"></label>
@@ -105,7 +105,7 @@ kbd { font: 12px var(--mono); border: 1px solid var(--line); border-bottom-width
         <label for="flow"><span>Flow (speed terrain) <output id="flowOut">0.6</output></span><input id="flow" type="range" min="0" max="1" step="0.05" value="0.6"></label>
         <label for="diff"><span>Difficulty <output id="diffOut">0.5</output></span><input id="diff" type="range" min="0" max="1" step="0.05" value="0.5"></label>
         <label for="vert"><span>Verticality <output id="vertOut">0.7</output></span><input id="vert" type="range" min="0" max="1" step="0.05" value="0.7"></label>
-        <label for="len"><span>Length (tiles) <output id="lenOut">360</output></span><input id="len" type="range" min="160" max="600" step="20" value="360"></label>
+        <label for="len"><span>Length (tiles) <output id="lenOut">1080</output></span><input id="len" type="range" min="360" max="1800" step="60" value="1080"></label>
       </div>
       <div class="row"><button id="gen" class="primary">Generate</button><button id="rand">Random seed</button></div>
       <div class="chips" id="chips" aria-label="Pieces in this level"></div>

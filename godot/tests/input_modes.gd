@@ -108,6 +108,20 @@ func _initialize() -> void:
 	check("letting go of down launches a spin dash", absf(main.sim.p.gsp) > Sim.DASH and not main.sim.p.crouch)
 	check("the down button is on the touch overlay", touch.buttons().has("down"))
 	check("sound effects loaded", main.sfx.sounds.size() >= 30 and main.sfx.sounds.has("spin"))
+	# score tally: one press counts it all in, a second goes straight to the next act
+	var lv2: int = main.level_no
+	main.sim.p.won = true
+	await frames(5)
+	check("reaching the goal starts the tally", main.phase == "tally" and main.tally.done == 0)
+	joy_button(JOY_BUTTON_A, true)
+	joy_button(JOY_BUTTON_A, false)
+	await frames(2)
+	check("a press during the tally counts it all in", main.tally.done > 0 and main.tally.time == 0 and main.tally.gems == 0)
+	joy_button(JOY_BUTTON_A, true)
+	joy_button(JOY_BUTTON_A, false)
+	await frames(3)
+	check("a second press goes to the next level", main.level_no == lv2 + 1 and main.phase == "intro")
+	check("levels come as three acts of one zone", int(main.level.get("act", 0)) == 3 or int(main.level.get("act", 0)) == 1 + (lv2 + 1) % 3)
 
 	Input.joy_connection_changed.emit(0, true)
 	await frames(2)

@@ -59,12 +59,12 @@ test('quarter pipe launches a fast runner upward', () => {
 for (const e of EXAMPLES) test(`example ${e.id} is completable`, () => { const r = playtest(ts, e.build(ts)); assert.ok(r.ok, JSON.stringify(r)); });
 
 test('generator: deterministic, tall, multi-tiered and validated on both routes', () => {
-  const a = generateLevel(ts, { seed: 42 }), b = generateLevel(ts, { seed: 42 });
+  const a = generateLevel(ts, { seed: 42, length: 360 }), b = generateLevel(ts, { seed: 42, length: 360 });
   assert.deepEqual(a.terrain, b.terrain);
-  assert.notDeepEqual(a.terrain, generateLevel(ts, { seed: 43, validate: false }).terrain);
+  assert.notDeepEqual(a.terrain, generateLevel(ts, { seed: 43, length: 360, validate: false }).terrain);
   let tiers = 0, basements = 0, tall = 0;
   for (let seed = 1; seed <= 8; seed++) {
-    const L = generateLevel(ts, { seed, flow: (seed % 3) / 2, difficulty: (seed % 5) / 4 });
+    const L = generateLevel(ts, { seed, length: 360, flow: (seed % 3) / 2, difficulty: (seed % 5) / 4 });
     assert.ok(L.meta.validated, `seed ${seed}`);
     assert.ok(L.height >= 100 && L.width >= 250 && L.objects.some((o) => o.type === "goal"));
     const names = L.meta.pieces.map((p) => p.piece);
@@ -118,18 +118,19 @@ test('factory: belts carry, vents lift, presses only catch jumpers, acid kills',
   sim = mk((b) => b.acid(3));
   for (let i = 0; i < 200 && !sim.p.dead; i++) sim.step({ right: true });
   assert.ok(sim.p.dead);
-  assert.ok(generateLevel(ts, { seed: 5, theme: 'factory' }).meta.pieces.some((q) => ['conveyor', 'acidVat', 'beltVat', 'press', 'ventShelf'].includes(q.piece)));
+  assert.ok(generateLevel(ts, { seed: 5, theme: 'factory', length: 360 }).meta.pieces.some((q) => ['conveyor', 'acidVat', 'beltVat', 'press', 'ventShelf'].includes(q.piece)));
 });
 
 test('zones: three acts share a theme and name, and get longer and harder', () => {
-  const acts = [1, 2, 3].map((act) => generateLevel(ts, { seed: 77, act }));
+  const acts = [1, 2, 3].map((act) => generateLevel(ts, { seed: 77, act, length: 360 }));
   assert.deepEqual(acts.map((L) => L.act), [1, 2, 3]);
   assert.equal(new Set(acts.map((L) => L.theme)).size, 1);
   assert.equal(new Set(acts.map((L) => L.name)).size, 1);
   assert.ok(acts[0].meta.difficulty < acts[1].meta.difficulty && acts[1].meta.difficulty < acts[2].meta.difficulty);
   assert.ok(acts[0].meta.length < acts[2].meta.length);
   for (const L of acts) assert.ok(L.meta.validated, `act ${L.act}`);
-  assert.notEqual(generateLevel(ts, { seed: 78, validate: false }).name + generateLevel(ts, { seed: 78, validate: false }).theme, '');
+  const full = generateLevel(ts, { seed: 78, act: 2, validate: false });
+  assert.ok(full.width >= 1000, `default Act 2 is ${full.width} tiles wide`);
 });
 
 test('loop-ramps: a chain of loops climbs and another drops, and both can be played through', () => {

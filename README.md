@@ -26,7 +26,7 @@ lollipop trees, lit skylines, stepped pyramids). The three themes are Garden, Ne
 | `assets/shaders/*.frag` | The CRT television shader passes |
 | `assets/tileset.tsj` | Tiled tileset (names, kinds, loop path and angles as tile properties) |
 | `assets/tileset.json` | Engine metadata: per-tile pixel masks, surface angles, autotile table, prefab stamps |
-| `levels/*.tmj` | Four hand-made levels and seven generated zones of three acts each, in Tiled JSON |
+| `levels/*.tmj` | The four hand-made levels and each generated zone's Act 1, in Tiled JSON (all 21 acts are in `godot/assets/levels/`) |
 | `demo/index.html` | Self-contained playable demo: open it in a browser |
 | `src/tileset/` | Tileset generator |
 | `src/level/` | Level builder, example levels, generator, Tiled import/export |
@@ -95,11 +95,13 @@ snow-capped peaks; the ground is slippery, so you keep sliding and brake slowly)
 banks at three depths, floating islands, balloons) and **Ruins** (desert sun, pyramids, stepped
 temples, a broken colonnade). A level can carry `physics: { frc, dec }` multipliers; Frost uses them.
 
-**Zones have three acts.** `generateLevel(ts, { seed, act })`: the seed alone picks the zone's
+**Zones have three acts.** `generateLevel(ts, { seed, act })` (default length 1080 tiles): the seed alone picks the zone's
 theme and name (`zoneFor`), and `act` (1-3) picks the layout. Act 1 is a `classic` layout, Act 2 one
 of `speedway`, `climb` or `dive`, Act 3 one of `maze`, `climb` or `dive`; each act is longer, harder
 and more vertical than the one before. The web demo and the Godot port go from an act's tally to the
-next act, and from Act 3 to the next zone.
+next act, and from Act 3 to the next zone. The Godot game plays every zone's Act 1, 2 and 3 in
+order, then the four hand-made levels as bonus stages. During the tally any key, button or tap
+counts the bonuses in at once, and a second press goes straight on.
 
 **Spin dash and spin-dash ramps.** Stop, hold down to crouch, tap jump to rev (each tap adds
 speed), let go of down to launch the way you face. `spinRamp` connectors join two levels of the

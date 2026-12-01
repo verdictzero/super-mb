@@ -60,7 +60,7 @@ const overlay = (() => {
   return canvasFrom(atlasIdx.w, atlasIdx.h, rgba);
 })();
 
-const state = { level: null, sim: null, bot: new Bot(), useBot: true, showCol: false, sheetTheme: 'meadow', cam: { x: 0, y: 0 }, wait: 0, idle: 0, keys: {}, phase: 'intro', phaseT: 0, score: 0, time: 0, tally: null, example: 0 };
+const state = { level: null, sim: null, bot: new Bot(), useBot: true, showCol: false, sheetTheme: 'meadow', cam: { x: 0, y: 0 }, wait: 0, idle: 0, keys: {}, phase: 'intro', phaseT: 0, score: 0, time: 0, tally: null, example: 0, genSerial: 0, nextReq: null, loadingNext: false };
 const game = $('game'), g = game.getContext('2d');
 // The canvas is K times the logical view: pixel art is scaled up crisply, while the player's
 // photo and sphere are drawn smooth at the full resolution.
@@ -249,15 +249,15 @@ function drawTitleCard(t, level) {
   const a = ease(t / INTRO.in), o = ease((t - INTRO.hold) / (INTRO.out - INTRO.hold)), k = a * (1 - o); // k: 0 off-screen, 1 in place
   g.fillStyle = '#1c2cd0'; g.fillRect(0, -VH * o, VW, VH * (t < INTRO.hold ? a : 1));
   const bx = -230 * (1 - k); g.fillStyle = '#e4203a'; g.fillRect(bx, 0, 200, VH); saw(bx + 200, 0, bx + 200, VH, 30, 1, 0);
-  const yx = VW * (1 - k); g.fillStyle = '#ffd21e'; g.fillRect(yx, 330, VW, 120); saw(yx, 330, yx + VW, 330, 30, 0, -1);
+  const yx = VW * (1 - k); g.fillStyle = '#ffd21e'; g.fillRect(yx, 330, VW, 120); // solid bar along the bottom
   label('SUPER MB', bx + 22, 44, 22, '#fff');
   const tx = VW - 30 + 700 * (1 - ease((t - 6) / INTRO.in) * (1 - o));
   label(level.name.toUpperCase(), tx, 196, 60, '#fff', 'right');
   label('ZONE', VW - 30 + 700 * (1 - ease((t - 14) / INTRO.in) * (1 - o)), 258, 46, '#fff', 'right');
-  const ay = 392 + 200 * (1 - ease((t - 20) / INTRO.in) * (1 - o));
-  g.fillStyle = '#140a2e'; g.beginPath(); g.arc(404, ay + 4, 50, 0, 2 * Math.PI); g.fill();
-  g.fillStyle = '#e4203a'; g.beginPath(); g.arc(400, ay, 50, 0, 2 * Math.PI); g.fill();
-  label('ACT', 400, ay - 14, 20, '#ffd21e', 'center'); label(String(level.act || 1), 400, ay + 34, 50, '#fff', 'center');
+  const ay = 390 + 200 * (1 - ease((t - 20) / INTRO.in) * (1 - o)), ax = VW - 90; // act badge, bottom right
+  g.fillStyle = '#140a2e'; g.beginPath(); g.arc(ax + 4, ay + 4, 50, 0, 2 * Math.PI); g.fill();
+  g.fillStyle = '#e4203a'; g.beginPath(); g.arc(ax, ay, 50, 0, 2 * Math.PI); g.fill();
+  label('ACT', ax, ay - 14, 20, '#ffd21e', 'center'); label(String(level.act || 1), ax, ay + 34, 50, '#fff', 'center');
 }
 // Score tally: heading and rows slide in, then the bonuses drain into the total.
 function drawTally(t, level) {
@@ -276,8 +276,13 @@ function tick() {
   if (state.phase === 'intro') { state.idle++; if (++state.phaseT >= INTRO.out) state.phase = 'play'; return; }
   if (p.won) { // tally: wait, count the bonuses into the total, hold, then start the act again
     state.idle++;
-    if (state.phase !== 'tally') { state.phase = 'tally'; state.phaseT = 0; state.tally = { time: timeBonus(state.time), gems: p.gems * 100, total: state.score, done: 0 }; }
+    if (state.phase !== 'tally') { state.nextReq = prepareNext(); state.phase = 'tally'; state.phaseT = 0; state.tally = { time: timeBonus(state.time), gems: p.gems * 100, total: state.score, done: 0 }; }
     const y = state.tally;
+    if (state.skip) { // any key, button or tap: count everything in at once; again to move on
+      state.skip = false;
+      if (!y.done) { y.total += y.time + y.gems; y.time = 0; y.gems = 0; state.score = y.total; state.phaseT = Math.max(state.phaseT, 111); y.done = state.phaseT; }
+      else { trail.length = 0; nextAct(); effects(sim, state.level); return; }
+    }
     if (++state.phaseT > 110) {
       const take = (key) => { const n = Math.min(y[key], 100); y[key] -= n; y.total += n; state.score = y.total; return n; };
       if (!take('time') && !take('gems') && !y.done) y.done = state.phaseT;
@@ -320,16 +325,18 @@ for (const id of ['crtCurve', 'crtRf', 'crtComp', 'crtScan', 'crtGlow']) $(id).a
 function setBot(on) { state.useBot = on; state.bot = new Bot(); $('botBtn').setAttribute('aria-pressed', on); $('botBtn').textContent = on ? 'Bot is playing' : 'Let the bot play'; }
 const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowDown: 'down', KeyS: 'down', Space: 'jump', ArrowUp: 'jump', KeyZ: 'jump', KeyW: 'jump' };
 addEventListener('keydown', (e) => {
+  if (state.phase === 'tally' && !e.repeat) state.skip = true;
   if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
   if (e.target.tagName === 'BUTTON' && e.code === 'Space') return;
   const k = KEYS[e.code];
   if (k) { state.keys[k] = true; if (state.useBot) setBot(false); e.preventDefault(); }
   else if (e.code === 'KeyR') state.sim.reset();
 });
+for (const id of ['game', 'crt']) $(id).addEventListener('pointerdown', () => { if (state.phase === 'tally') state.skip = true; });
 addEventListener('keyup', (e) => { const k = KEYS[e.code]; if (k) state.keys[k] = false; });
 for (const [id, k] of [['padL', 'left'], ['padD', 'down'], ['padR', 'right'], ['padJ', 'jump']]) {
   const b = $(id);
-  const set = (v) => (e) => { e.preventDefault(); state.keys[k] = v; if (v && state.useBot) setBot(false); };
+  const set = (v) => (e) => { e.preventDefault(); if (v && state.phase === 'tally') state.skip = true; state.keys[k] = v; if (v && state.useBot) setBot(false); };
   b.addEventListener('pointerdown', set(true)); b.addEventListener('pointerup', set(false));
   b.addEventListener('pointercancel', set(false)); b.addEventListener('pointerleave', set(false));
   b.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -337,7 +344,7 @@ for (const [id, k] of [['padL', 'left'], ['padD', 'down'], ['padR', 'right'], ['
 $('botBtn').onclick = () => setBot(!state.useBot);
 $('colBtn').onclick = () => { state.showCol = !state.showCol; $('colBtn').setAttribute('aria-pressed', state.showCol); drawSheet(); };
 $('restart').onclick = () => { state.sim.reset(); state.bot = new Bot(); startAct(); };
-EXAMPLES.forEach((e, i) => { $(`lv${i}`).onclick = () => { state.example = i; load(e.build(ts)); showPieces(null); (state.crtOn ? $('crt') : game).scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }; });
+EXAMPLES.forEach((e, i) => { $(`lv${i}`).onclick = () => { state.genSerial++; state.nextReq = null; state.example = i; load(e.build(ts)); showPieces(null); (state.crtOn ? $('crt') : game).scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }; });
 
 // ---- generator ------------------------------------------------------------------
 const TALL_PIECES = new Set(['basement', 'tier2', 'tier3', 'tier4', 'springTower', 'wallLaunch', 'bigStairs', 'plunge', 'cascade', 'slalom', 'tallLoop']);
@@ -349,17 +356,48 @@ function showPieces(level) {
   const m = level.meta;
   $('genNote').textContent = `${level.name} Zone, ${m.style} layout: ${level.width} by ${level.height} tiles, ${m.pieces.length} pieces, ${THEMES[level.theme].label} theme. ` + (m.validated ? `Bot reached the goal by the high route and the low route${m.attempt ? ` (attempt ${m.attempt + 1})` : ''}.` : 'Bot could not finish this one.');
 }
-function generate(act = +$('act').value || 1) {
-  const level = generateLevel(ts, { seed: Math.max(1, +$('seed').value || 1), act, flow: +$('flow').value, difficulty: +$('diff').value, length: +$('len').value, vertical: +$('vert').value, theme: $('theme').value || null, style: $('style').value || null });
-  state.example = -1; $('act').value = String(level.act);
+// Long levels take a few seconds to generate and check, so that happens in a worker.
+const genWorker = (() => {
+  try { return typeof __GEN_WORKER__ === 'string' ? new Worker(URL.createObjectURL(new Blob([__GEN_WORKER__], { type: 'text/javascript' }))) : null; } catch { return null; }
+})();
+let genId = 0;
+function requestLevel(opts) {
+  if (!genWorker) return new Promise((resolve) => setTimeout(() => resolve(generateLevel(ts, opts)), 30));
+  const id = ++genId;
+  return new Promise((resolve) => {
+    const onMsg = (e) => { if (e.data.id !== id) return; genWorker.removeEventListener('message', onMsg); resolve(e.data.level); };
+    genWorker.addEventListener('message', onMsg);
+    genWorker.postMessage({ id, opts });
+  });
+}
+const genOpts = (act, seed = Math.max(1, +$('seed').value || 1)) => ({ seed, act, flow: +$('flow').value, difficulty: +$('diff').value, length: +$('len').value, vertical: +$('vert').value, theme: $('theme').value || null, style: $('style').value || null });
+function show(level) {
+  state.example = -1; $('act').value = String(level.act); $('seed').value = String(level.meta.seed);
   load(level); showPieces(level);
 }
-// After the tally: a generated zone goes on to its next act, and after Act 3 to the next zone
-// (the next seed). The hand-made levels play in turn.
-function nextAct() {
+function generate(act = +$('act').value || 1) {
+  const n = ++state.genSerial;
+  $('genNote').textContent = `Generating Act ${act}...`;
+  return requestLevel(genOpts(act)).then((level) => { if (n === state.genSerial) show(level); });
+}
+// The act after this one: a generated zone goes on to its next act, and after Act 3 to the next
+// zone (the next seed). The hand-made levels play in turn. Asked for as soon as the tally starts,
+// so it is usually ready by the time the tally ends.
+function prepareNext() {
   const L = state.level;
-  if (state.example >= 0) { state.example = (state.example + 1) % EXAMPLES.length; load(EXAMPLES[state.example].build(ts)); showPieces(null); return; }
-  if ((L.act || 1) >= 3) { $('seed').value = String(Math.max(1, +$('seed').value || 1) + 1); generate(1); } else generate((L.act || 1) + 1);
+  if (state.example >= 0) { const i = (state.example + 1) % EXAMPLES.length; return Promise.resolve({ example: i, level: EXAMPLES[i].build(ts) }); }
+  const seed = L.meta.seed, act = L.act || 1;
+  return requestLevel(genOpts(act >= 3 ? 1 : act + 1, act >= 3 ? seed + 1 : seed)).then((level) => ({ level }));
+}
+function nextAct() {
+  if (state.loadingNext) return;
+  state.loadingNext = true;
+  const n = state.genSerial;
+  (state.nextReq || prepareNext()).then((r) => {
+    state.loadingNext = false; state.nextReq = null;
+    if (n !== state.genSerial) return; // the player generated something else meanwhile
+    if (r.example !== undefined) { state.example = r.example; load(r.level); showPieces(null); } else show(r.level);
+  });
 }
 $('gen').onclick = () => { generate(+$('act').value || 1); (state.crtOn ? $('crt') : game).scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
 $('rand').onclick = () => { $('seed').value = 1 + Math.floor(Math.random() * 99999); generate(1); };
