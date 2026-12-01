@@ -121,7 +121,8 @@ independent of its zone: `classic` (mixed), `speedway` (mostly flow terrain and 
 tiers), `climb` (starts at the bottom and every connector goes up), `dive` (starts at the top and
 keeps dropping) and `maze` (basements under every plateau and extra tiers).
 
-Generated levels get a zone name and an act number. Each act runs **title card -> play -> score
+Generated levels get a zone name and an act number. The game opens on a title screen with the SUPER MATT BERNHARDT logo (`assets/logo.png`,
+supplied by the owner) over the first zone's scenery; any key, button or tap starts. Each act runs **title card -> play -> score
 tally**: a card with coloured bands and the zone name flies in and out before you can move, and at
 the goal the time bonus and gem bonus count into the total. Score comes from gems (10), enemies
 (100), bonus blocks (50) and bricks (10). Both screens are in the web demo and the Godot port.

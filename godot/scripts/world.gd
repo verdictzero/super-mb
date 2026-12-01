@@ -190,14 +190,11 @@ func _title_card(t: int, lvl: Dictionary) -> void:
 	var pink := Color.html("#ff2fb4") # neon pink
 	var green := Color.html("#39ff5a") # neon green
 	var field := Rect2(0, -view.y * o, view.x, view.y * (a if t < main.INTRO_HOLD else 1.0))
-	_shadow(_rect_poly(field))
 	draw_rect(field, Color.html("#12b8ff")) # neon cerulean
 	var bx := -230.0 * (1.0 - k)
-	_shadow(_band_poly(bx))
 	draw_rect(Rect2(bx, 0, 200, view.y), pink)
 	_saw(Vector2(bx + 200, 0), Vector2(bx + 200, view.y), 30, Vector2(1, 0), pink)
 	var yx := view.x * (1.0 - k)
-	_shadow(_rect_poly(Rect2(yx, 330, view.x, 120)), Vector2(6, -8)) # the bottom bar's shadow falls up, onto the card
 	draw_rect(Rect2(yx, 330, view.x, 120), green) # solid bar along the bottom
 	var zone := String(lvl.get("name", "")).to_upper()
 	_label(zone, view.x - 30 + 700.0 * (1.0 - _ease((t - 6) / float(main.INTRO_IN)) * (1.0 - o)), 196, 60, Color.WHITE, 2)
@@ -208,37 +205,6 @@ func _title_card(t: int, lvl: Dictionary) -> void:
 	draw_circle(Vector2(ax, ay), 50, pink)
 	_label("ACT", ax, ay - 14, 20, green, 1)
 	_label(str(int(lvl.get("act", 1))), ax, ay + 34, 50, Color.WHITE, 1)
-
-
-## Soft drop shadow under a title-card layer: a few offset, slightly grown, translucent copies.
-func _shadow(points: PackedVector2Array, offset := Vector2(6, 6)) -> void:
-	var c := Vector2.ZERO
-	for q in points:
-		c += q
-	c /= points.size()
-	for k in 4:
-		var grown := PackedVector2Array()
-		for q in points:
-			grown.append(q + (q - c).normalized() * (2.0 + k * 2.5) + offset)
-		draw_colored_polygon(grown, Color(0.04, 0.02, 0.16, 0.16))
-
-
-func _rect_poly(r: Rect2) -> PackedVector2Array:
-	return PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
-
-
-## the pink band's outline including its teeth, for its shadow
-func _band_poly(bx: float) -> PackedVector2Array:
-	var pts := PackedVector2Array([Vector2(bx, 0)])
-	var n := int(round(view.y / 30.0))
-	for i in n:
-		var y0 := view.y * i / n
-		var y1 := view.y * (i + 1) / n
-		pts.append(Vector2(bx + 200, y0))
-		pts.append(Vector2(bx + 200 + 18, (y0 + y1) / 2.0))
-	pts.append(Vector2(bx + 200, view.y))
-	pts.append(Vector2(bx, view.y))
-	return pts
 
 
 ## Score tally: heading and rows slide in, then the bonuses drain into the total.

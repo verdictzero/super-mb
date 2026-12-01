@@ -59,6 +59,7 @@ var mat_signal: ShaderMaterial
 var mat_phosphor: ShaderMaterial
 var mat_tube: ShaderMaterial
 var touch: Node2D
+var title_view: Node2D
 var sfx: Node
 var _was_dead := false
 var _was_won := false
@@ -87,6 +88,7 @@ func _ready() -> void:
 	view = Vector2(roundf(450.0 * clampf(win.x / win.y, 4.0 / 3.0, 2.4) / 2.0) * 2.0, 450.0)
 	_build_nodes()
 	load_level(0)
+	phase = "title" # the title screen, once, before the first act
 
 
 func _build_nodes() -> void:
@@ -111,6 +113,12 @@ func _build_nodes() -> void:
 	player_view.main = self
 	player_view.head = load("res://assets/hero-head.png")
 	root.add_child(player_view)
+	title_view = Node2D.new()
+	title_view.set_script(load("res://scripts/title_view.gd"))
+	title_view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	title_view.main = self
+	title_view.logo = load("res://assets/logo.png")
+	root.add_child(title_view)
 
 	# CRT passes: signal -> phosphor (feeds back on itself) -> blur H -> blur V -> tube on screen
 	var art := Vector2i(view)
@@ -232,6 +240,11 @@ var pad_stick_y := {}   # device -> left stick y
 
 
 func _input(event: InputEvent) -> void:
+	if phase == "title" and event.is_pressed() and not event.is_echo() and (event is InputEventKey or event is InputEventJoypadButton or event is InputEventScreenTouch or event is InputEventMouseButton):
+		_start_act() # any key, button or tap starts the game
+		sfx.play("special_ring")
+		get_viewport().set_input_as_handled()
+		return
 	if phase == "tally" and event.is_pressed() and not event.is_echo() and (event is InputEventKey or event is InputEventJoypadButton or event is InputEventScreenTouch or event is InputEventMouseButton):
 		skip = true
 	if event is InputEventJoypadButton:
@@ -341,6 +354,8 @@ func _physics_process(_delta: float) -> void:
 	clock += 1
 	anim_tick = clock / 5
 	var p: Dictionary = sim.p
+	if phase == "title": # waiting on the title screen; the scenery keeps moving
+		return
 	if phase == "intro": # the title card holds the player still
 		phase_t += 1
 		if phase_t >= INTRO_OUT:
@@ -403,6 +418,7 @@ func _process(_delta: float) -> void:
 		return
 	_debug_shot()
 	var p: Dictionary = sim.p
+	hud.visible = phase != "title"
 	hud.text = "%s Zone, Act %d    score %d    time %d:%02d    gems %d    speed %.1f    path %s    %s%s" % [
 		level.get("name", ""), int(level.get("act", 1)), score, play_time / 3600, (play_time / 60) % 60, p.gems, absf(p.gsp if p.grounded else Vector2(p.xsp, p.ysp).length()) / 2.0, p.path,
 		"bot playing" if use_bot else "",

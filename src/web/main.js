@@ -11,6 +11,7 @@ import { TILE as T } from '../core/units.js';
 import { buildProps } from '../tileset/props.js';
 import { CRT } from './crt.js';
 import { HEAD } from './head.js';
+import { LOGO } from './logo.js';
 
 const $ = (id) => document.getElementById(id);
 const ts = buildTileset();
@@ -67,6 +68,7 @@ const game = $('game'), g = game.getContext('2d');
 const K = 3;
 game.width = VW * K; game.height = VH * K;
 const headImg = new Image(); headImg.src = HEAD;
+const logoImg = new Image(); logoImg.src = LOGO;
 
 function load(level) {
   state.level = level; state.sim = new Sim(ts, level); state.bot = new Bot(); state.wait = 0; parts.length = 0; trail.length = 0;
@@ -214,7 +216,7 @@ function draw() {
     }
     if (name) drawTile(sheet, ts.names[name], Math.round(o.x) - cx, o.y - cy + (o.type === 'gem' ? Math.round((T / 16) * Math.sin(sim.frame / 12 + o.x / T)) : 0));
   }
-  if (!p.dead) drawPlayer(p, cx, cy);
+  if (!p.dead && state.phase !== 'title') drawPlayer(p, cx, cy);
   for (const q of parts) {
     g.globalAlpha = Math.min(1, (q.life / q.max) * 1.6);
     if (q.gem) drawTile(sheet, ts.names.gem, Math.round(q.x) - cx - T / 2, Math.round(q.y) - cy - T / 2);
@@ -226,6 +228,7 @@ function draw() {
     drawTile(overlay, sim.terrain[ty * level.width + tx], tx * T - cx, ty * T - cy);
   }
   if (p.dead) { g.fillStyle = 'rgba(27,22,48,.55)'; g.fillRect(0, VH / 2 - T, VW, 2 * T); label('TRY AGAIN', VW / 2, VH / 2 + 12, 34, '#fff', 'center'); }
+  if (state.phase === 'title') drawTitleScreen(state.phaseT);
   if (state.phase === 'intro') drawTitleCard(state.phaseT, state.level);
   if (state.phase === 'tally') drawTally(state.phaseT, state.level);
   $('hudScore').textContent = state.score;
@@ -240,7 +243,20 @@ function draw() {
 
 // ---- act flow: title card -> play -> score tally -----------------------------------
 const INTRO = { in: 26, hold: 112, out: 142 }; // frames: bands and text slide in, hold, slide away
-function startAct() { Object.assign(state, { phase: 'intro', phaseT: 0, score: 0, time: 0, tally: null }); }
+function startAct() { Object.assign(state, { phase: state.titleDone ? 'intro' : 'title', phaseT: 0, score: 0, time: 0, tally: null }); }
+// Title screen, shown once: the logo over the scenery until a key or tap (or a few seconds pass,
+// since the demo plays itself).
+function leaveTitle() { if (state.phase !== 'title') return; state.titleDone = true; state.phase = 'intro'; state.phaseT = 0; }
+function drawTitleScreen(t) {
+  g.fillStyle = 'rgba(8,5,26,0.35)'; g.fillRect(0, 0, VW, VH);
+  if (logoImg.complete && logoImg.naturalWidth) {
+    const aspect = logoImg.naturalWidth / logoImg.naturalHeight, w = Math.min(VW * 0.7, VH * 0.66 * aspect), h = w / aspect; // leave room for the prompt
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    g.drawImage(logoImg, (VW - w) / 2, VH * 0.44 - h / 2 + Math.sin(t / 40) * 4, w, h);
+    g.imageSmoothingEnabled = false;
+  }
+  if ((t >> 5) % 2 === 0) label('PRESS ANY KEY OR TAP', VW / 2, VH * 0.92, 24, '#fff', 'center');
+}
 // bonus for finishing quickly, by seconds taken
 const timeBonus = (frames) => { const s = frames / 60; for (const [limit, pts] of [[30, 50000], [45, 10000], [60, 5000], [90, 4000], [120, 3000], [180, 2000], [240, 1000], [300, 500]]) if (s < limit) return pts; return 0; };
 const ease = (t) => { t = Math.max(0, Math.min(1, t)); return 1 - (1 - t) ** 3; };
@@ -257,13 +273,9 @@ function saw(x0, y0, x1, y1, tooth, nx, ny) { // band edge cut into teeth, point
 // along the bottom, and the zone name, "ZONE" and the act number fly in; then it all leaves.
 function drawTitleCard(t, level) {
   const a = ease(t / INTRO.in), o = ease((t - INTRO.hold) / (INTRO.out - INTRO.hold)), k = a * (1 - o); // k: 0 off-screen, 1 in place
-  const shadow = (on) => { g.shadowColor = on ? 'rgba(10,4,40,0.6)' : 'transparent'; g.shadowBlur = on ? 14 * K : 0; g.shadowOffsetX = g.shadowOffsetY = on ? 6 * K : 0; }; // drop shadow under each layer
-  shadow(true);
   g.fillStyle = '#12b8ff'; g.fillRect(0, -VH * o, VW, VH * (t < INTRO.hold ? a : 1)); // neon cerulean
   const bx = -230 * (1 - k); g.fillStyle = '#ff2fb4'; g.fillRect(bx, 0, 200, VH); saw(bx + 200, 0, bx + 200, VH, 30, 1, 0); // neon pink band
-  g.shadowOffsetY = -8 * K; // the bottom bar's shadow falls up, onto the card
   const yx = VW * (1 - k); g.fillStyle = '#39ff5a'; g.fillRect(yx, 330, VW, 120); // solid neon green bar along the bottom
-  shadow(false);
   const tx = VW - 30 + 700 * (1 - ease((t - 6) / INTRO.in) * (1 - o));
   label(level.name.toUpperCase(), tx, 196, 60, '#fff', 'right');
   label('ZONE', VW - 30 + 700 * (1 - ease((t - 14) / INTRO.in) * (1 - o)), 258, 46, '#fff', 'right');
@@ -286,6 +298,7 @@ function drawTally(t, level) {
 }
 function tick() {
   const { sim, keys } = state, p = sim.p;
+  if (state.phase === 'title') { state.idle++; if (++state.phaseT > 420) leaveTitle(); return; }
   if (state.phase === 'intro') { state.idle++; if (++state.phaseT >= INTRO.out) state.phase = 'play'; return; }
   if (p.won) { // tally: wait, count the bonuses into the total, hold, then start the act again
     state.idle++;
@@ -338,6 +351,7 @@ for (const id of ['crtCurve', 'crtRf', 'crtComp', 'crtScan', 'crtGlow']) $(id).a
 function setBot(on) { state.useBot = on; state.bot = new Bot(); $('botBtn').setAttribute('aria-pressed', on); $('botBtn').textContent = on ? 'Bot is playing' : 'Let the bot play'; }
 const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowDown: 'down', KeyS: 'down', Space: 'jump', ArrowUp: 'jump', KeyZ: 'jump', KeyW: 'jump' };
 addEventListener('keydown', (e) => {
+  if (state.phase === 'title' && !e.repeat && !/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName)) { leaveTitle(); e.preventDefault(); return; }
   if (state.phase === 'tally' && !e.repeat) state.skip = true;
   if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
   if (e.target.tagName === 'BUTTON' && e.code === 'Space') return;
@@ -345,11 +359,11 @@ addEventListener('keydown', (e) => {
   if (k) { state.keys[k] = true; if (state.useBot) setBot(false); e.preventDefault(); }
   else if (e.code === 'KeyR') state.sim.reset();
 });
-for (const id of ['game', 'crt']) $(id).addEventListener('pointerdown', () => { if (state.phase === 'tally') state.skip = true; });
+for (const id of ['game', 'crt']) $(id).addEventListener('pointerdown', () => { if (state.phase === 'tally') state.skip = true; leaveTitle(); });
 addEventListener('keyup', (e) => { const k = KEYS[e.code]; if (k) state.keys[k] = false; });
 for (const [id, k] of [['padL', 'left'], ['padD', 'down'], ['padR', 'right'], ['padJ', 'jump']]) {
   const b = $(id);
-  const set = (v) => (e) => { e.preventDefault(); if (v && state.phase === 'tally') state.skip = true; state.keys[k] = v; if (v && state.useBot) setBot(false); };
+  const set = (v) => (e) => { e.preventDefault(); if (v) leaveTitle(); if (v && state.phase === 'tally') state.skip = true; state.keys[k] = v; if (v && state.useBot) setBot(false); };
   b.addEventListener('pointerdown', set(true)); b.addEventListener('pointerup', set(false));
   b.addEventListener('pointercancel', set(false)); b.addEventListener('pointerleave', set(false));
   b.addEventListener('contextmenu', (e) => e.preventDefault());
