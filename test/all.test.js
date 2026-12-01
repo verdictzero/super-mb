@@ -170,3 +170,18 @@ test('spin dash: a long 45-degree ramp beats a runner but not a spin dash, and t
   const r = playtest(ts, level);
   assert.ok(r.ok, JSON.stringify(r));
 });
+
+test('spin dash roll destroys enemies it runs into; a plain run into one is fatal', () => {
+  const mk = () => { const b = new LevelBuilder(ts, { height: 40, ground: 32 }); b.flat(12).enemy(0).flat(30).goal(); return new Sim(ts, b.finish()); };
+  let sim = mk();
+  for (let i = 0; i < 30; i++) sim.step({});
+  for (let i = 0; i < 10 && !sim.p.crouch; i++) sim.step({ down: true });
+  for (let k = 0; k < 6; k++) sim.step({ down: true, jump: k % 2 === 0 });
+  sim.step({});
+  assert.ok(sim.p.rolling, 'a spin dash leaves you rolling');
+  for (let i = 0; i < 120 && !sim.p.dead; i++) sim.step({});
+  assert.ok(!sim.p.dead && !sim.objs.find((o) => o.type === 'walker').alive, 'the roll went through the enemy');
+  sim = mk();
+  for (let i = 0; i < 400 && !sim.p.dead; i++) sim.step({ right: true });
+  assert.equal(sim.p.why, 'enemy');
+});

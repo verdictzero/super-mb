@@ -25,9 +25,23 @@ func _draw() -> void:
 	var rad := deg_to_rad(p.ang)
 	var lift := R - Sim.R # the sphere is a little bigger than the hitbox: lift it so it rests on the surface
 
+	if p.rolling: # spin dash roll: a trail of fading ghosts of the whole player, tinted cyan
+		for i in range(0, trail.size() - 1, 2):
+			var q: Dictionary = trail[i]
+			if not q.rolling:
+				continue
+			var a := 0.08 + float(i) / trail.size() * 0.32
+			var qr := deg_to_rad(float(q.ang))
+			var xf := Transform2D(0.0, Vector2(q.x - sin(qr) * lift, q.y - cos(qr) * lift) - cam)
+			draw_set_transform_matrix(xf)
+			draw_circle(Vector2.ZERO, R, Color(0.35, 0.9, 1.0, 0.55 * a))
+			var hx := xf * Transform2D(-qr if q.grounded else 0.0, Vector2.ZERO) * Transform2D(Vector2(float(q.face), 0.0), Vector2(0.0, 1.0), Vector2.ZERO)
+			draw_set_transform_matrix(hx)
+			if head != null:
+				draw_texture_rect(head, Rect2(-R * 0.8, -R * 0.8, R * 1.6, R * 1.6), false, Color(0.7, 1.0, 1.0, a))
 	for i in trail.size(): # speed afterimages
 		var q: Dictionary = trail[i]
-		if q.fast and i % 3 == 0 and i <= 5:
+		if q.fast and not p.rolling and i % 3 == 0 and i <= 5:
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			draw_circle(Vector2(q.x, q.y - lift) - cam, R, Color(0.75, 0.9, 1.0, 0.05 + i * 0.02))
 

@@ -528,8 +528,8 @@ func _effects() -> void:
 		if q.life <= 0.0:
 			parts.remove_at(i)
 	var trail: Array = player_view.trail
-	trail.append({"x": p.x, "y": p.y, "fast": not p.dead and absf(p.gsp if p.grounded else p.xsp) > 0.5 * TILE})
-	if trail.size() > 8:
+	trail.append({"x": p.x, "y": p.y, "ang": p.ang, "grounded": p.grounded, "face": p.face, "rolling": p.rolling and not p.dead, "fast": not p.dead and absf(p.gsp if p.grounded else p.xsp) > 0.5 * TILE})
+	if trail.size() > 12:
 		trail.pop_front()
 
 

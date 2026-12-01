@@ -108,7 +108,8 @@ speed), let go of down to launch the way you face. `spinRamp` connectors join tw
 route with a long 45° ramp (9 or 12 tiles high): running at top speed gets about 4 tiles up before
 you slide back, a spin dash clears it. `spinSlope` is the same ramp going down, into a loop at the
 bottom. Both work in either direction. The bot tries a spin dash whenever it stops making progress,
-so levels with these ramps still validate.
+so levels with these ramps still validate. A spin dash leaves you rolling until you slow right down (or land from
+a jump); while rolling you destroy enemies from any side, and a trail of fading cyan ghosts follows you.
 
 **Loop-ramps** are loops built into rises and drops, so the route goes up or down a step at every
 loop: `hillLoop` (a loop on the crest of a rolling hill), `loopStep` (a loop that hands you up a 45°

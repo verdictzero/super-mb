@@ -44,7 +44,7 @@ export class Sim {
     this.objs = L.objects.filter((o) => o.type !== 'loop').map((o) => ({ ...o, alive: true, vx: -0.4 * S, y0: o.y, on: lit.includes(o.x) }));
     this.check = check;
     this.goalX = (L.objects.find((o) => o.type === 'goal') || { x: (this.w - 2) * TILE }).x;
-    this.p = { x: (check || L.spawn).x, y: (check || L.spawn).y, xsp: 0, ysp: 0, gsp: 0, ang: 0, grounded: false, path: 'A', lock: 0, jumping: false, jumpHeld: false, dead: false, won: false, gems: 0, spin: 0, face: 1, hitWall: false, crouch: false, rev: 0, skid: false };
+    this.p = { x: (check || L.spawn).x, y: (check || L.spawn).y, xsp: 0, ysp: 0, gsp: 0, ang: 0, grounded: false, path: 'A', lock: 0, jumping: false, jumpHeld: false, dead: false, won: false, gems: 0, spin: 0, face: 1, hitWall: false, crouch: false, rev: 0, skid: false, rolling: false };
     this.frame = 0; this.frozen = false; this.events = [];
   }
   // cheap copy for look-ahead rollouts; never mutates the terrain
@@ -119,7 +119,7 @@ export class Sim {
     // up, let go of down to launch the way you face.
     if (p.crouch) {
       if (!this._down || mode !== 0) {
-        p.gsp = p.face * (P.dash + Math.min(p.rev, P.revMax) / 2); p.crouch = false; p.rev = 0;
+        p.gsp = p.face * (P.dash + Math.min(p.rev, P.revMax) / 2); p.crouch = false; p.rev = 0; p.rolling = true;
         this.events.push({ type: 'dash', x: p.x, y: p.y + P.r });
       } else {
         if (jumpPressed) { p.rev = Math.min(P.revMax, p.rev + P.revStep); this.events.push({ type: 'rev', x: p.x, y: p.y + P.r }); }
@@ -166,6 +166,7 @@ export class Sim {
       this._belt = (hit.t && hit.t.belt) || 0;
     }
     if (this._belt) p.x += this._belt * 1.5 * S; // conveyor carries you along
+    if (p.rolling && Math.abs(p.gsp) < 1.5 * S) p.rolling = false; // a roll lasts until you slow right down
     if (modeOf(p.ang) !== 0 && Math.abs(p.gsp) < P.slip) { this._leave(); p.lock = 30; }
   }
   _leave() {
@@ -180,7 +181,7 @@ export class Sim {
     const a = p.ang * RAD;
     p.gsp = Math.abs(Math.sin(a)) < 0.4 && mode === 0 ? p.xsp : p.xsp * Math.cos(a) - p.ysp * Math.sin(a);
     if (p.ysp > 3 * S) this.events.push({ type: 'land', x: p.x, y: p.y + PHYS.r });
-    p.grounded = true; p.jumping = false;
+    p.grounded = true; p.jumping = false; p.rolling = false;
   }
   _air(dir, jumpHeld) {
     const p = this.p, P = PHYS;
@@ -266,7 +267,10 @@ export class Sim {
         p.grounded = false; p.jumping = false; p.ang = 0; p.y -= 2 * S; }
       else if (o.type === 'booster' && p.grounded) { if (p.gsp * o.dir < P.boost) { p.gsp = o.dir * P.boost; this.events.push({ type: 'boost', x: p.x, y: p.y }); } }
       else if (o.type === 'walker' || o.type === 'flyer') {
-        if (!p.grounded && p.ysp > 0 && dy < -P.r * 0.5) { o.alive = false; this.events.push({ type: 'bop', x: o.x + H, y: o.y + H }); p.ysp = input.jump ? -P.jump : -3.5 * S; }
+        if (p.rolling && Math.abs(dx) < P.r + 4 * S && Math.abs(dy) < P.r + 4 * S) { // a roll destroys enemies from any side
+          o.alive = false; this.events.push({ type: 'bop', x: o.x + H, y: o.y + H });
+          if (!p.grounded && p.ysp > 0) p.ysp = input.jump ? -P.jump : -3.5 * S;
+        } else if (!p.grounded && p.ysp > 0 && dy < -P.r * 0.5) { o.alive = false; this.events.push({ type: 'bop', x: o.x + H, y: o.y + H }); p.ysp = input.jump ? -P.jump : -3.5 * S; }
         else if (Math.abs(dx) < P.r + 4 * S && Math.abs(dy) < P.r + 4 * S) this._die('enemy');
       }
     }

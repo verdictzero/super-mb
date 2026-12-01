@@ -123,15 +123,25 @@ function effects(sim, level) {
   sim.events.length = 0;
   for (let i = parts.length - 1; i >= 0; i--) { const q = parts[i]; q.x += q.vx; q.y += q.vy; q.vy += q.g; if (--q.life <= 0) parts.splice(i, 1); }
   const p = sim.p;
-  trail.push({ x: p.x, y: p.y, fast: !p.dead && Math.abs(p.grounded ? p.gsp : p.xsp) > 0.5 * T });
-  if (trail.length > 8) trail.shift();
+  trail.push({ x: p.x, y: p.y, ang: p.ang, grounded: p.grounded, face: p.face, rolling: p.rolling && !p.dead, fast: !p.dead && Math.abs(p.grounded ? p.gsp : p.xsp) > 0.5 * T });
+  if (trail.length > 12) trail.shift();
 }
 
 // The player: a head riding upright inside a clear rolling sphere (the sphere turns, the head does not).
 function drawPlayer(p, cx, cy) {
   const R = PHYS.r * 1.12, rad = (p.ang * Math.PI) / 180, lift = R - PHYS.r; // sphere is a little bigger than the hitbox: lift it so it rests on the surface
   const ball = (x, y, alpha) => { g.globalAlpha = alpha; g.beginPath(); g.arc(x, y, R, 0, 2 * Math.PI); g.fillStyle = 'rgba(190,230,255,0.5)'; g.fill(); g.globalAlpha = 1; };
-  trail.forEach((q, i) => { if (q.fast && i % 3 === 0 && i <= 5) ball(q.x - cx, q.y - cy - lift, 0.1 + i * 0.04); }); // speed afterimages
+  if (p.rolling) { // spin dash roll: a trail of fading ghosts of the whole player, tinted cyan
+    trail.forEach((q, i) => {
+      if (!q.rolling || i % 2 || i >= trail.length - 1) return;
+      const a = 0.08 + (i / trail.length) * 0.32, qr = (q.ang * Math.PI) / 180;
+      g.save(); g.globalAlpha = a; g.translate(q.x - cx - Math.sin(qr) * lift, q.y - cy - Math.cos(qr) * lift);
+      g.beginPath(); g.arc(0, 0, R, 0, 2 * Math.PI); g.fillStyle = 'rgba(90,230,255,0.55)'; g.fill();
+      if (q.grounded) g.rotate(-qr); if (q.face < 0) g.scale(-1, 1);
+      if (headImg.complete && headImg.naturalWidth) { g.imageSmoothingEnabled = true; g.drawImage(headImg, -R * 0.8, -R * 0.8, R * 1.6, R * 1.6); g.imageSmoothingEnabled = false; }
+      g.restore();
+    });
+  } else trail.forEach((q, i) => { if (q.fast && i % 3 === 0 && i <= 5) ball(q.x - cx, q.y - cy - lift, 0.1 + i * 0.04); }); // speed afterimages
   g.save();
   g.translate(Math.round((p.x - cx - Math.sin(rad) * lift) * K) / K, Math.round((p.y - cy - Math.cos(rad) * lift) * K) / K);
   // squash/stretch about the morph axis, keeping volume, and keep the squashed side on the ground
@@ -243,21 +253,24 @@ function saw(x0, y0, x1, y1, tooth, nx, ny) { // band edge cut into teeth, point
   const n = Math.round(Math.hypot(x1 - x0, y1 - y0) / tooth);
   for (let i = 0; i < n; i++) { const ax = x0 + ((x1 - x0) * i) / n, ay = y0 + ((y1 - y0) * i) / n, bx = x0 + ((x1 - x0) * (i + 1)) / n, by = y0 + ((y1 - y0) * (i + 1)) / n; g.beginPath(); g.moveTo(ax, ay); g.lineTo((ax + bx) / 2 + nx * tooth * 0.6, (ay + by) / 2 + ny * tooth * 0.6); g.lineTo(bx, by); g.fill(); }
 }
-// Title card: a blue field drops in, a red band slides down the left, a yellow band slides in
+// Title card: a neon cerulean field drops in, a neon pink band slides down the left, a neon green band slides in
 // along the bottom, and the zone name, "ZONE" and the act number fly in; then it all leaves.
 function drawTitleCard(t, level) {
   const a = ease(t / INTRO.in), o = ease((t - INTRO.hold) / (INTRO.out - INTRO.hold)), k = a * (1 - o); // k: 0 off-screen, 1 in place
-  g.fillStyle = '#1c2cd0'; g.fillRect(0, -VH * o, VW, VH * (t < INTRO.hold ? a : 1));
-  const bx = -230 * (1 - k); g.fillStyle = '#e4203a'; g.fillRect(bx, 0, 200, VH); saw(bx + 200, 0, bx + 200, VH, 30, 1, 0);
-  const yx = VW * (1 - k); g.fillStyle = '#ffd21e'; g.fillRect(yx, 330, VW, 120); // solid bar along the bottom
-  label('SUPER MB', bx + 22, 44, 22, '#fff');
+  const shadow = (on) => { g.shadowColor = on ? 'rgba(10,4,40,0.6)' : 'transparent'; g.shadowBlur = on ? 14 * K : 0; g.shadowOffsetX = g.shadowOffsetY = on ? 6 * K : 0; }; // drop shadow under each layer
+  shadow(true);
+  g.fillStyle = '#12b8ff'; g.fillRect(0, -VH * o, VW, VH * (t < INTRO.hold ? a : 1)); // neon cerulean
+  const bx = -230 * (1 - k); g.fillStyle = '#ff2fb4'; g.fillRect(bx, 0, 200, VH); saw(bx + 200, 0, bx + 200, VH, 30, 1, 0); // neon pink band
+  g.shadowOffsetY = -8 * K; // the bottom bar's shadow falls up, onto the card
+  const yx = VW * (1 - k); g.fillStyle = '#39ff5a'; g.fillRect(yx, 330, VW, 120); // solid neon green bar along the bottom
+  shadow(false);
   const tx = VW - 30 + 700 * (1 - ease((t - 6) / INTRO.in) * (1 - o));
   label(level.name.toUpperCase(), tx, 196, 60, '#fff', 'right');
   label('ZONE', VW - 30 + 700 * (1 - ease((t - 14) / INTRO.in) * (1 - o)), 258, 46, '#fff', 'right');
   const ay = 390 + 200 * (1 - ease((t - 20) / INTRO.in) * (1 - o)), ax = VW - 90; // act badge, bottom right
   g.fillStyle = '#140a2e'; g.beginPath(); g.arc(ax + 4, ay + 4, 50, 0, 2 * Math.PI); g.fill();
-  g.fillStyle = '#e4203a'; g.beginPath(); g.arc(ax, ay, 50, 0, 2 * Math.PI); g.fill();
-  label('ACT', ax, ay - 14, 20, '#ffd21e', 'center'); label(String(level.act || 1), ax, ay + 34, 50, '#fff', 'center');
+  g.fillStyle = '#ff2fb4'; g.beginPath(); g.arc(ax, ay, 50, 0, 2 * Math.PI); g.fill();
+  label('ACT', ax, ay - 14, 20, '#39ff5a', 'center'); label(String(level.act || 1), ax, ay + 34, 50, '#fff', 'center');
 }
 // Score tally: heading and rows slide in, then the bonuses drain into the total.
 function drawTally(t, level) {

@@ -131,7 +131,7 @@ func reset(from_checkpoint: bool) -> void:
 		"x": float(start["x"]), "y": float(start["y"]), "xsp": 0.0, "ysp": 0.0, "gsp": 0.0, "ang": 0.0,
 		"grounded": false, "path": "A", "lock": 0, "jumping": false, "jump_held": false, "dead": false,
 		"won": false, "gems": 0, "spin": 0.0, "face": 1, "hit_wall": false, "why": "",
-		"crouch": false, "rev": 0.0, "skid": false,
+		"crouch": false, "rev": 0.0, "skid": false, "rolling": false,
 	}
 	frame = 0
 	frozen = false
@@ -267,6 +267,7 @@ func _ground(dir: int, jump_pressed: bool) -> void:
 			p.gsp = p.face * (DASH + minf(p.rev, REV_MAX) / 2.0)
 			p.crouch = false
 			p.rev = 0.0
+			p.rolling = true
 			events.append({"type": "dash", "x": p.x, "y": p.y + R})
 		else:
 			if jump_pressed:
@@ -342,6 +343,8 @@ func _ground(dir: int, jump_pressed: bool) -> void:
 		_belt = float(hit.t.get("belt", 0)) if hit.t != null and hit.t.get("belt") != null else 0.0
 	if _belt != 0.0:
 		p.x += _belt * 1.5 * S # conveyor carries you along
+	if p.rolling and absf(p.gsp) < 1.5 * S: # a roll lasts until you slow right down
+		p.rolling = false
 	if mode_of(p.ang) != 0 and absf(p.gsp) < SLIP:
 		_leave()
 		p.lock = 30
@@ -369,6 +372,7 @@ func _land(hit: Dictionary, mode: int) -> void:
 		events.append({"type": "land", "x": p.x, "y": p.y + R})
 	p.grounded = true
 	p.jumping = false
+	p.rolling = false
 
 
 func _air(dir: int, jump_held: bool) -> void:
@@ -508,7 +512,12 @@ func _objects(jump: bool) -> void:
 				p.gsp = bd * BOOST
 				events.append({"type": "boost", "x": p.x, "y": p.y})
 		elif type == "walker" or type == "flyer":
-			if not p.grounded and p.ysp > 0 and dy < -R * 0.5:
+			if p.rolling and absf(dx) < R + 4.0 * S and absf(dy) < R + 4.0 * S: # a roll destroys enemies from any side
+				o.alive = false
+				events.append({"type": "bop", "x": o.x + H, "y": o.y + H})
+				if not p.grounded and p.ysp > 0:
+					p.ysp = -JUMP if jump else -3.5 * S
+			elif not p.grounded and p.ysp > 0 and dy < -R * 0.5:
 				o.alive = false
 				events.append({"type": "bop", "x": o.x + H, "y": o.y + H})
 				p.ysp = -JUMP if jump else -3.5 * S
