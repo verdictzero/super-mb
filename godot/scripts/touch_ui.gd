@@ -44,8 +44,8 @@ func _on_joy_connection(_device: int, connected: bool) -> void:
 
 ## name -> [centre, radius, label, is_hold]
 func buttons() -> Dictionary:
-	var s := get_viewport().get_visible_rect().size
-	var u := s.y / 720.0
+	var s: Vector2 = main.screen_size()
+	var u := minf(s.x, s.y) / 720.0 # sized by the short side, so portrait screens get the same thumbs
 	return {
 		"left": [Vector2(120 * u, s.y - 175 * u), 82.0 * u, "<", true],
 		"right": [Vector2(370 * u, s.y - 175 * u), 82.0 * u, ">", true],
@@ -82,7 +82,7 @@ func _input(event: InputEvent) -> void:
 			set_mode("touch")
 			return
 		if event.pressed:
-			var key := _button_at(event.position)
+			var key := _button_at(main.layer.transform.affine_inverse() * event.position)
 			if key == "":
 				return
 			if buttons()[key][3]:
@@ -93,7 +93,7 @@ func _input(event: InputEvent) -> void:
 			held.erase(event.index)
 		queue_redraw()
 	elif event is InputEventScreenDrag and held.has(event.index):
-		var key := _button_at(event.position)
+		var key := _button_at(main.layer.transform.affine_inverse() * event.position)
 		if key in ["left", "right", "down"] and held[event.index] != "jump" and held[event.index] != key:
 			held[event.index] = key
 			queue_redraw()

@@ -19,11 +19,11 @@ uniform float u_interlace = 1.0;
 uniform float u_flicker = 1.0;
 uniform float u_degauss = 0.0;
 
-const float LINES = 225.0;
+uniform float u_lines = 225.0;       // scan lines down the picture
 
 vec2 warp(vec2 uv) {
 	vec2 c = uv * 2.0 - 1.0;
-	vec2 asp = vec2(1.0, u_out.y / u_out.x);
+	vec2 asp = u_out / max(u_out.x, u_out.y); // same curve on the long side whether the screen is landscape or portrait
 	c += sin(c.yx * 7.0 + u_frame * 0.8) * 0.02 * u_degauss; // degauss wobble
 	float k = u_curve * 0.22;
 	c *= (1.0 + k * dot(c * asp, c * asp)) / (1.0 + k * dot(asp, asp));
@@ -62,7 +62,7 @@ void fragment() {
 	vec3 halo = to_linear(texture(u_bloom, uv).rgb);
 
 	// scanlines: a gaussian beam per line, fatter where the picture is brighter; odd fields sit half a line lower
-	float ly = uv.y * LINES + 0.5 * u_interlace * mod(u_frame, 2.0);
+	float ly = uv.y * u_lines + 0.5 * u_interlace * mod(u_frame, 2.0);
 	float d = fract(ly) - 0.5;
 	float lum = dot(col, vec3(0.3, 0.6, 0.1));
 	float w = mix(0.22, 0.48, sqrt(clamp(lum, 0.0, 1.0)));

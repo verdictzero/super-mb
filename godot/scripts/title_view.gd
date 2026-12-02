@@ -19,7 +19,7 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, view), Color(0.03, 0.02, 0.1, 0.35)) # dim the scenery a little
 	if logo != null:
 		var aspect := float(logo.get_width()) / logo.get_height()
-		var w := minf(view.x * 0.7, view.y * 0.66 * aspect) # leave room for the prompt
+		var w := minf(view.x * (0.84 if view.x < view.y else 0.7), view.y * 0.66 * aspect) # leave room for the prompt
 		var h := w / aspect
 		var bob := sin(t / 40.0) * 4.0
 		draw_texture_rect(logo, Rect2((view.x - w) / 2.0, view.y * 0.44 - h / 2.0 + bob, w, h), false)

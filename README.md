@@ -73,6 +73,25 @@ moves slightly faster than the one above, which gives the receding-floor look of
 `backgrounds.json` lists each strip's position in the sheet, its vertical offset from the horizon,
 scroll factor(s) and drift, so another engine can reproduce the effect.
 
+### Screen shape, portrait screens and arcade cabinets
+
+The Godot game fits whatever screen it is on, without stretching or black bars:
+
+- **Landscape**: the view is 450 art pixels tall and as wide as the screen's shape (4:3 up to 2.4:1).
+- **Portrait**: the view is 576 art pixels wide and as tall as the screen allows (1024 on a 9:16
+  screen), so you see much more of the tiers above and below you. The title screen, title card,
+  tally, touch controls and CRT curvature all lay themselves out for the shape.
+- **Live changes**: resizing the window or turning a phone re-lays everything out on the spot
+  (Android follows the sensor in any orientation).
+- **Monitor on its side**: for a cabinet whose portrait monitor is driven as a landscape display,
+  `--rotate=90` or `--rotate=270` turns the whole picture. F9 cycles 0/90/270 and remembers it
+  (`user://display.cfg`).
+- **`--cabinet`**: fullscreen, hides the mouse pointer and the key hints. Left Ctrl and Left Alt
+  also jump (the usual arcade encoder buttons 1 and 2), and any button starts and skips.
+
+For example: `./super-mb.x86_64 -- --cabinet` on a portrait monitor, or
+`./super-mb.x86_64 -- --cabinet --rotate=90` on one mounted sideways.
+
 ### Release builds
 
 `GODOT=/path/to/godot scripts/godot-export.sh` exports the presets in `godot/export_presets.cfg`

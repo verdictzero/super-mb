@@ -83,10 +83,10 @@ func _ready() -> void:
 	backgrounds = read_json("res://assets/backgrounds.json")
 	props = read_json("res://assets/props.json")
 	level_index = read_json("res://assets/levels/index.json")
-	# fit the view to the screen: same height everywhere, wider on wide phones, never stretched
-	var win := get_viewport().get_visible_rect().size
-	view = Vector2(roundf(450.0 * clampf(win.x / win.y, 4.0 / 3.0, 2.4) / 2.0) * 2.0, 450.0)
+	_read_display_settings()
 	_build_nodes()
+	_apply_layout()
+	get_viewport().size_changed.connect(_apply_layout)
 	load_level(0)
 	phase = "title" # the title screen, once, before the first act
 
@@ -121,32 +121,29 @@ func _build_nodes() -> void:
 	root.add_child(title_view)
 
 	# CRT passes: signal -> phosphor (feeds back on itself) -> blur H -> blur V -> tube on screen
-	var art := Vector2i(view)
-	var sig := _pass(art, "res://shaders/crt_signal.gdshader", false)
+	# (sizes are set by _apply_layout, which runs again whenever the screen changes shape)
+	var sig := _pass(1.0, "res://shaders/crt_signal.gdshader", false)
 	mat_signal = sig[1]
 	mat_signal.set_shader_parameter("u_src", game_vp.get_texture())
-	mat_signal.set_shader_parameter("u_res", view)
-	var pho := _pass(art, "res://shaders/crt_phosphor.gdshader", true)
+	var pho := _pass(1.0, "res://shaders/crt_phosphor.gdshader", true)
 	mat_phosphor = pho[1]
 	mat_phosphor.set_shader_parameter("u_cur", sig[0].get_texture())
-	var bh := _pass(art / 2, "res://shaders/crt_blur.gdshader", false)
+	var bh := _pass(0.5, "res://shaders/crt_blur.gdshader", false)
 	bh[1].set_shader_parameter("u_tex", pho[0].get_texture())
-	bh[1].set_shader_parameter("u_step", Vector2(2.2 / (art.x / 2.0), 0.0))
-	var bv := _pass(art / 2, "res://shaders/crt_blur.gdshader", false)
+	var bv := _pass(0.5, "res://shaders/crt_blur.gdshader", false)
 	bv[1].set_shader_parameter("u_tex", bh[0].get_texture())
-	bv[1].set_shader_parameter("u_step", Vector2(0.0, 2.2 / (art.y / 2.0)))
+	mat_blur_h = bh[1]
+	mat_blur_v = bv[1]
 
-	var layer := CanvasLayer.new()
+	layer = CanvasLayer.new()
 	add_child(layer)
 	plain_view = TextureRect.new()
 	plain_view.texture = game_vp.get_texture()
 	plain_view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	plain_view.stretch_mode = TextureRect.STRETCH_SCALE
 	plain_view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	plain_view.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(plain_view)
 	crt_view = ColorRect.new()
-	crt_view.set_anchors_preset(Control.PRESET_FULL_RECT)
 	mat_tube = ShaderMaterial.new()
 	mat_tube.shader = load("res://shaders/crt_tube.gdshader")
 	mat_tube.set_shader_parameter("u_tex", pho[0].get_texture())
@@ -158,6 +155,7 @@ func _build_nodes() -> void:
 	hud.add_theme_font_size_override("font_size", 16)
 	hud.add_theme_color_override("font_outline_color", Color.BLACK)
 	hud.add_theme_constant_override("outline_size", 6)
+	hud.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	layer.add_child(hud)
 	sfx = Node.new()
 	sfx.set_script(load("res://scripts/sfx.gd"))
@@ -176,22 +174,104 @@ func _build_nodes() -> void:
 	_set_crt(true)
 
 
-## one off-screen shader pass: a viewport holding a full-size rect with the shader on it
-func _pass(size: Vector2i, shader_path: String, feedback: bool) -> Array:
+## one off-screen shader pass: a viewport holding a full-size rect with the shader on it,
+## `scale` times the size of the view
+func _pass(scale: float, shader_path: String, feedback: bool) -> Array:
 	var vp := SubViewport.new()
-	vp.size = size
 	vp.disable_3d = true
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	if feedback: # keep last frame's picture so the shader can read it back as the screen texture
 		vp.render_target_clear_mode = SubViewport.CLEAR_MODE_NEVER
 	add_child(vp)
 	var rect := ColorRect.new()
-	rect.size = Vector2(size)
 	var mat := ShaderMaterial.new()
 	mat.shader = load(shader_path)
 	rect.material = mat
 	vp.add_child(rect)
+	passes.append({"vp": vp, "rect": rect, "scale": scale})
 	return [vp, mat]
+
+
+# ---- screen shape: landscape, portrait, or a monitor mounted on its side -------------------
+# The view is always as wide as the screen's shape needs, so nothing is ever stretched:
+# landscape screens get a view 450 art pixels tall, portrait screens one 576 wide and as tall as
+# the screen allows (so you see much more of the level above and below). `rot` turns the whole
+# picture 90 or 270 degrees for a cabinet whose monitor is mounted on its side but driven as a
+# landscape display: `--rotate=90` / `--rotate=270` on the command line, or F9 to cycle (saved).
+
+const SETTINGS := "user://display.cfg"
+var rot := 0
+var cabinet := false
+var layer: CanvasLayer
+var passes: Array = []
+var mat_blur_h: ShaderMaterial
+var mat_blur_v: ShaderMaterial
+
+
+## the screen as the game sees it, after any rotation
+func screen_size() -> Vector2:
+	var s := get_viewport().get_visible_rect().size
+	return Vector2(s.y, s.x) if rot != 0 else s
+
+
+static func view_for(sz: Vector2) -> Vector2:
+	var aspect := sz.x / sz.y
+	if aspect >= 1.0:
+		return Vector2(roundf(450.0 * clampf(aspect, 4.0 / 3.0, 2.4) / 2.0) * 2.0, 450.0)
+	return Vector2(576.0, roundf(576.0 / maxf(aspect, 0.42) / 2.0) * 2.0)
+
+
+func _read_display_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS) == OK:
+		rot = int(cfg.get_value("display", "rotate", 0))
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--rotate="):
+			rot = int(a.trim_prefix("--rotate="))
+		elif a == "--cabinet": # arcade cabinet: fullscreen, no mouse pointer, no key hints
+			cabinet = true
+	rot = rot if rot in [0, 90, 270] else 0
+	if cabinet:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+
+
+func _cycle_rotation() -> void:
+	rot = {0: 90, 90: 270, 270: 0}[rot]
+	var cfg := ConfigFile.new()
+	cfg.set_value("display", "rotate", rot)
+	cfg.save(SETTINGS)
+	_apply_layout()
+
+
+func _apply_layout() -> void:
+	if layer == null:
+		return
+	var s := get_viewport().get_visible_rect().size
+	var sz := screen_size()
+	layer.rotation = deg_to_rad(float(rot))
+	layer.offset = {0: Vector2.ZERO, 90: Vector2(s.x, 0), 270: Vector2(0, s.y)}[rot]
+	for c in [plain_view, crt_view]:
+		c.position = Vector2.ZERO
+		c.size = sz
+	hud.size = Vector2(sz.x - 24.0, 0.0)
+	mat_tube.set_shader_parameter("u_out", sz)
+	var v := view_for(sz)
+	if v == view and passes[0].vp.size == Vector2i(v): # nothing to resize
+		return
+	view = v
+	world.view = v
+	game_vp.size = Vector2i(v * K)
+	for p in passes:
+		p.vp.size = Vector2i(v * float(p.scale))
+		p.rect.size = Vector2(p.vp.size)
+	mat_signal.set_shader_parameter("u_res", v)
+	mat_signal.set_shader_parameter("u_lines", roundf(v.y * 240.0 / 450.0))
+	mat_tube.set_shader_parameter("u_lines", roundf(v.y / 2.0))
+	mat_blur_h.set_shader_parameter("u_step", Vector2(2.2 / (v.x / 2.0), 0.0))
+	mat_blur_v.set_shader_parameter("u_step", Vector2(0.0, 2.2 / (v.y / 2.0)))
+	if sim != null:
+		world.cam = Vector2(sim.p.x - v.x * 0.42, sim.p.y - v.y * 0.58)
 
 
 func _set_crt(on: bool) -> void:
@@ -326,6 +406,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_set_crt(not crt_on)
 		KEY_G:
 			degauss = 1.6
+		KEY_F9:
+			_cycle_rotation()
 		KEY_V:
 			sfx.muted = not sfx.muted
 		KEY_M:
@@ -407,7 +489,7 @@ func _physics_process(_delta: float) -> void:
 		play_time += 1
 		var left: bool = Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A) or touch.is_held("left") or _pad("left")
 		var right: bool = Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D) or touch.is_held("right") or _pad("right")
-		var jump: bool = touch.is_held("jump") or _pad("jump") or Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_Z) or Input.is_physical_key_pressed(KEY_W)
+		var jump: bool = touch.is_held("jump") or _pad("jump") or Input.is_physical_key_pressed(KEY_CTRL) or Input.is_physical_key_pressed(KEY_ALT) or Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_Z) or Input.is_physical_key_pressed(KEY_W)
 		var down: bool = Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_S) or touch.is_held("down") or _pad("down")
 		sim.step(left, right, jump, down)
 	_effects()
@@ -422,13 +504,12 @@ func _process(_delta: float) -> void:
 	hud.text = "%s Zone, Act %d    score %d    time %d:%02d    gems %d    speed %.1f    path %s    %s%s" % [
 		level.get("name", ""), int(level.get("act", 1)), score, play_time / 3600, (play_time / 60) % 60, p.gems, absf(p.gsp if p.grounded else Vector2(p.xsp, p.ysp).length()) / 2.0, p.path,
 		"bot playing" if use_bot else "",
-		"" if touch.shown else ("\n(A) jump  (Down + A, let go) spin dash  (Start) retry  (L1/R1) level  (X) bot  (Y) CRT" if touch.mode == "pad" else "\n[Down + Space, let go] spin dash  [N/P] level  [B] bot  [C] CRT  [M] mask  [V] sound  [R] restart")]
+		"" if touch.shown or cabinet else ("\n(A) jump  (Down + A, let go) spin dash  (Start) retry  (L1/R1) level  (X) bot  (Y) CRT" if touch.mode == "pad" else "\n[Down + Space, let go] spin dash  [N/P] level  [B] bot  [C] CRT  [M] mask  [V] sound  [R] restart")]
 	if crt_on:
 		crt_frame += 1.0
 		degauss *= 0.965
 		mat_signal.set_shader_parameter("u_frame", crt_frame)
 		mat_tube.set_shader_parameter("u_frame", crt_frame)
-		mat_tube.set_shader_parameter("u_out", get_viewport().get_visible_rect().size)
 		mat_tube.set_shader_parameter("u_degauss", minf(1.0, degauss))
 		mat_tube.set_shader_parameter("u_mask_type", float(mask_type))
 

@@ -11,7 +11,7 @@ uniform float u_frame = 0.0;
 uniform float u_rf = 0.35;               // 0..1 RF interference strength
 uniform float u_composite = 0.8;         // 0..1 composite colour artifacts
 
-const float LINES = 240.0;
+uniform float u_lines = 240.0;       // scan lines down the picture (more on a tall portrait picture)
 const float SUBCARRIER = 0.2275;         // chroma cycles per art pixel
 
 float hash(vec2 p) {
@@ -41,7 +41,7 @@ float composite_signal(vec2 uv, float line) { // the signal at a point, includin
 }
 
 void fragment() {
-	float line = floor(UV.y * LINES);
+	float line = floor(UV.y * u_lines);
 	vec2 uv = UV;
 	// time-base errors: per-line jitter plus a slow horizontal weave
 	uv.x += ((hash(vec2(line, u_frame)) - 0.5) * 1.6 + sin(UV.y * 9.0 + u_frame * 0.05) * 0.5) * u_rf / u_res.x;

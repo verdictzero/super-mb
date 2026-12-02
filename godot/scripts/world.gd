@@ -191,15 +191,20 @@ func _title_card(t: int, lvl: Dictionary) -> void:
 	var green := Color.html("#39ff5a") # neon green
 	var field := Rect2(0, -view.y * o, view.x, view.y * (a if t < main.INTRO_HOLD else 1.0))
 	draw_rect(field, Color.html("#12b8ff")) # neon cerulean
-	var bx := -230.0 * (1.0 - k)
-	draw_rect(Rect2(bx, 0, 200, view.y), pink)
-	_saw(Vector2(bx + 200, 0), Vector2(bx + 200, view.y), 30, Vector2(1, 0), pink)
+	# laid out from the edges of the view, so it fits landscape and portrait screens alike
+	var band := clampf(view.x * 0.25, 90.0, 200.0)
+	var bx := -(band + 30.0) * (1.0 - k)
+	draw_rect(Rect2(bx, 0, band, view.y), pink)
+	_saw(Vector2(bx + band, 0), Vector2(bx + band, view.y), 30, Vector2(1, 0), pink)
 	var yx := view.x * (1.0 - k)
-	draw_rect(Rect2(yx, 330, view.x, 120), green) # solid bar along the bottom
+	draw_rect(Rect2(yx, view.y - 120, view.x, 120), green) # solid bar along the bottom
 	var zone := String(lvl.get("name", "")).to_upper()
-	_label(zone, view.x - 30 + 700.0 * (1.0 - _ease((t - 6) / float(main.INTRO_IN)) * (1.0 - o)), 196, 60, Color.WHITE, 2)
-	_label("ZONE", view.x - 30 + 700.0 * (1.0 - _ease((t - 14) / float(main.INTRO_IN)) * (1.0 - o)), 258, 46, Color.WHITE, 2)
-	var ay := 390.0 + 200.0 * (1.0 - _ease((t - 20) / float(main.INTRO_IN)) * (1.0 - o))
+	var room := view.x - band - 70.0 # the zone name shrinks to fit narrow screens
+	var zsize := mini(60, int(60.0 * room / maxf(1.0, ThemeDB.fallback_font.get_string_size(zone, HORIZONTAL_ALIGNMENT_LEFT, -1, 60).x)))
+	var zy := (view.y - 120.0) * 0.6
+	_label(zone, view.x - 30 + 700.0 * (1.0 - _ease((t - 6) / float(main.INTRO_IN)) * (1.0 - o)), zy, zsize, Color.WHITE, 2)
+	_label("ZONE", view.x - 30 + 700.0 * (1.0 - _ease((t - 14) / float(main.INTRO_IN)) * (1.0 - o)), zy + zsize * 0.6 + 26.0, 46, Color.WHITE, 2)
+	var ay := view.y - 60.0 + 200.0 * (1.0 - _ease((t - 20) / float(main.INTRO_IN)) * (1.0 - o))
 	var ax := view.x - 90.0 # act badge, bottom right
 	draw_circle(Vector2(ax + 4, ay + 4), 50, Color(0.08, 0.04, 0.18))
 	draw_circle(Vector2(ax, ay), 50, pink)
@@ -212,16 +217,18 @@ func _tally(t: int, lvl: Dictionary) -> void:
 	var y: Dictionary = main.tally
 	var yellow := Color.html("#ffd21e")
 	var hx := (1.0 - _ease(t / 24.0)) * view.x
-	draw_rect(Rect2(0, 70, view.x, 300), Color(0.08, 0.04, 0.18, 0.5 * _ease(t / 24.0)))
-	_label("YOU", view.x / 2.0 - 150 - hx, 118, 40, yellow, 1)
-	_label("GOT THROUGH", view.x / 2.0 + 60 + hx, 118, 40, Color.WHITE, 1)
-	_label("%s ZONE  ACT %d" % [String(lvl.get("name", "")).to_upper(), int(lvl.get("act", 1))], view.x / 2.0 - hx, 164, 30, Color.WHITE, 1)
+	var oy := (view.y - 450.0) / 2.0 # centred on tall portrait screens
+	draw_rect(Rect2(0, 70 + oy, view.x, 300), Color(0.08, 0.04, 0.18, 0.5 * _ease(t / 24.0)))
+	_label("YOU", view.x / 2.0 - 150 - hx, 118 + oy, 40, yellow, 1)
+	_label("GOT THROUGH", view.x / 2.0 + 60 + hx, 118 + oy, 40, Color.WHITE, 1)
+	_label("%s ZONE  ACT %d" % [String(lvl.get("name", "")).to_upper(), int(lvl.get("act", 1))], view.x / 2.0 - hx, 164 + oy, 30 if view.x > 640 else 24, Color.WHITE, 1)
 	var rows := [["TIME BONUS", y.time], ["GEM BONUS", y.gems], ["TOTAL", y.total]]
 	for i in rows.size():
-		var yy := 240.0 + i * 50 + (16 if i == 2 else 0)
+		var yy := 240.0 + oy + i * 50 + (16 if i == 2 else 0)
 		var dx := (1.0 - _ease((t - 30 - i * 10) / 22.0)) * view.x
-		_label(rows[i][0], view.x / 2.0 - 190 - dx, yy, 30, yellow)
-		_label(str(int(rows[i][1])), view.x / 2.0 + 200 + dx, yy, 30, Color.WHITE, 2)
+		var half := minf(200.0, view.x / 2.0 - 30.0)
+		_label(rows[i][0], view.x / 2.0 - half - dx, yy, 30, yellow)
+		_label(str(int(rows[i][1])), view.x / 2.0 + half + dx, yy, 30, Color.WHITE, 2)
 
 
 ## one horizontal strip of a parallax layer, tiled across the view
