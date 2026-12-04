@@ -85,20 +85,17 @@ function booster() { // points right; flipped for left
   t.art(8, 11, chev, { '#': P.yellow }).art(9, 11, chev, { '#': P.yellow });
   return t;
 }
-// Spinning coin: 8 frames of half a turn (heads for the first four, tails after), drawn as a
+// Spinning coin: 8 frames of half a turn (the same $ on both faces), drawn as a
 // squashed disc with its edge showing on the trailing side. COIN_FRAMES consecutive tiles.
 export const COIN_FRAMES = 8;
-const COIN_FACE = {
-  heads: ['..#..', '.####', '#.#..', '#.#..', '.###.', '..#.#', '..#.#', '####.', '..#..'], // $
-  tails: ['.....', '#...#', '##.##', '#.#.#', '#.#.#', '#...#', '#...#', '#...#', '.....'], // M
-};
+const COIN_FACE = ['..#..', '.####', '#.#..', '#.#..', '.###.', '..#.#', '..#.#', '####.', '..#..']; // $, on both faces
 function coin(f) {
   const a = (f * Math.PI) / COIN_FRAMES, c = Math.cos(a), sn = Math.sin(a), side = c >= 0 ? 1 : -1;
   const R = 5.7, rx = Math.max(0.45, R * Math.abs(c)), k = 0.95 * sn * side; // face shifts one way, the edge the other
   const cx = 7.5, cy = 7.5, fx = cx - k, bx = cx + k;
   const inE = (x, y, ex, r, grow = 0) => ((x - ex) / (r + grow)) ** 2 + ((y - cy) / (R + grow)) ** 2 <= 1;
   const body = (x, y, grow) => inE(x, y, fx, rx, grow) || inE(x, y, bx, rx, grow) || (Math.abs(y - cy) <= R + grow && x >= Math.min(fx, bx) && x <= Math.max(fx, bx) && ((y - cy) / (R + grow)) ** 2 <= 1);
-  const art = COIN_FACE[side > 0 ? 'heads' : 'tails'];
+  const art = COIN_FACE;
   return T().map((x, y) => {
     if (!body(x, y, 1)) return undefined;
     if (!body(x, y, 0)) return P.ink;

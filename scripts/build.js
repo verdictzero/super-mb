@@ -16,6 +16,7 @@ import { generateLevel } from '../src/level/generator.js';
 import { renderLevel } from '../src/level/render.js';
 import { levelToTiled, tilesetToTiled } from '../src/level/tiled.js';
 import { playtest } from '../src/engine/bot.js';
+import { levelRules } from '../src/level/rules.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = (rel, data) => { const f = path.join(root, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, data); console.log('wrote', rel); };
@@ -85,6 +86,7 @@ for (const [seed, theme] of [[7, 'meadow'], [21, 'cavern'], [1984, 'dusk'], [303
 for (const dir of ['levels', 'docs']) for (const f of fs.readdirSync(path.join(root, dir))) if (/^(generated-|\w+-act\d)/.test(f)) fs.rmSync(path.join(root, dir, f)); // stale outputs
 for (const { id, level, preview = true } of levels) {
   const test = playtest(ts, level);
+  level.rules = levelRules(test.frames, test.gems || 0);
   console.log(`${id}: ${level.width}x${level.height}, bot ${test.ok ? `finished in ${test.frames} frames` : `FAILED (${test.reason} at x=${test.x})`}`);
   if (!preview) continue; // Tiled files and previews for the hand-made levels and each zone's Act 1
   out(`levels/${id}.tmj`, json(levelToTiled(ts, level)));
@@ -103,7 +105,7 @@ for (const { id, level, preview = true } of levels) {
   // play order: every zone's three acts in turn, then the hand-made levels as bonus stages
   for (const { id, level } of [...levels.filter((l) => l.zone), ...levels.filter((l) => !l.zone), ...more]) {
     index.push({ id, name: level.name, theme: level.theme });
-    out(`${G}/levels/${id}.json`, json({ name: level.name, act: level.act || 1, physics: level.physics, theme: level.theme, width: level.width, height: level.height, terrain: Array.from(level.terrain), decor: Array.from(level.decor), objects: level.objects, props: level.props || [], spawn: level.spawn }));
+    out(`${G}/levels/${id}.json`, json({ name: level.name, act: level.act || 1, goal: level.rules.goal, timeLimit: level.rules.timeLimit, physics: level.physics, theme: level.theme, width: level.width, height: level.height, terrain: Array.from(level.terrain), decor: Array.from(level.decor), objects: level.objects, props: level.props || [], spawn: level.spawn }));
   }
   out(`${G}/levels/index.json`, json(index));
 }

@@ -204,6 +204,8 @@ func _title_card(t: int, lvl: Dictionary) -> void:
 	var zy := (view.y - 120.0) * 0.6
 	_label(zone, view.x - 30 + 700.0 * (1.0 - _ease((t - 6) / float(main.INTRO_IN)) * (1.0 - o)), zy, zsize, Color.WHITE, 2)
 	_label("ZONE", view.x - 30 + 700.0 * (1.0 - _ease((t - 14) / float(main.INTRO_IN)) * (1.0 - o)), zy + zsize * 0.6 + 26.0, 46, Color.WHITE, 2)
+	var brief := "RAISE %d IN %d:%02d" % [main.goal(), main.time_limit() / 3600, (main.time_limit() / 60) % 60]
+	_label(brief, view.x - 30 + 700.0 * (1.0 - _ease((t - 22) / float(main.INTRO_IN)) * (1.0 - o)), zy + zsize * 0.6 + 66.0, 26, Color.html("#ffd21e"), 2)
 	var ay := view.y - 60.0 + 200.0 * (1.0 - _ease((t - 20) / float(main.INTRO_IN)) * (1.0 - o))
 	var ax := view.x - 90.0 # act badge, bottom right
 	draw_circle(Vector2(ax + 4, ay + 4), 50, Color(0.08, 0.04, 0.18))

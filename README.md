@@ -148,6 +148,28 @@ FUNDING (this act's coins) under TOTAL FUNDING (every finished act's coins plus 
 act's funding joins the total when you finish it. Level data still calls the pickup a `gem`. Score comes from coins (10), enemies
 (100), bonus blocks (50) and bricks (10). Both screens are in the web demo and the Godot port.
 
+### Runs, goals and the leaderboard (Godot port)
+
+A run is an arcade session, not an endless loop:
+
+- **Each act has a funding goal and a clock.** Both come from the bot's own playthrough when the
+  levels are built (`src/level/rules.js`): the goal is 40% of the coins the bot collected, rounded
+  down to 5, and the clock is 2.5 times the bot's time, rounded up to 10 seconds (at least 45).
+  The title card says "RAISE 105 IN 2:40"; the HUD shows `FUNDING 27 / 105` and the time left.
+- **Reach the flag with the goal met** and the act's funding is banked into TOTAL FUNDING.
+- **The run ends** when the act clock runs out, when you reach the flag short of the goal, or at
+  the closing bell: 10 minutes of play in total (`RUN_CAP` in `godot/scripts/main.gd`). Only banked
+  funding counts.
+- **Leaderboard**: ten places, most funding first, the quicker run first on a tie. A run that
+  places asks for three initials (left/right change the letter, jump confirms, down goes back;
+  it accepts what is there after 45 seconds). Until someone plays, the board holds placeholder
+  scores under ELS. It is saved in `user://scores.json` (delete the file to reset it) and takes
+  turns with the logo on the title screen.
+- Runs that used the bot or skipped a level are practice runs and are not ranked. Restarting an
+  act does not wind its clock back.
+
+The web demo has the coins and funding counters but not these run rules.
+
 ## Player
 
 The player is a photo head riding upright inside a clear rolling sphere, a little under two tiles

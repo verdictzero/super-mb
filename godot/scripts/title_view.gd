@@ -8,7 +8,7 @@ var logo: Texture2D
 
 
 func _process(_delta: float) -> void:
-	visible = main != null and main.phase == "title"
+	visible = main != null and main.phase == "title" and not main.showing_board()
 	if visible:
 		queue_redraw()
 

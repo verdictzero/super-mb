@@ -111,7 +111,8 @@ func _initialize() -> void:
 	# score tally: one press counts it all in, a second goes straight to the next act
 	var lv2: int = main.level_no
 	var bank: int = main.funding
-	main.sim.p.gems = 7
+	var g7: int = main.goal() + 7
+	main.sim.p.gems = g7
 	main.sim.p.won = true
 	await frames(5)
 	check("reaching the goal starts the tally", main.phase == "tally" and main.tally.done == 0)
@@ -123,10 +124,51 @@ func _initialize() -> void:
 	joy_button(JOY_BUTTON_A, false)
 	await frames(3)
 	check("a second press goes to the next level", main.level_no == lv2 + 1 and main.phase == "intro")
-	check("the act's funding carries into the total", main.funding == bank + 7 and int(main.sim.p.gems) == 0)
+	check("the act's funding carries into the total", main.funding == bank + g7 and int(main.sim.p.gems) == 0)
 	main.load_level(main.level_no)
-	check("restarting an unfinished act banks nothing", main.funding == bank + 7)
+	check("restarting an unfinished act banks nothing", main.funding == bank + g7)
 	check("levels come as three acts of one zone", int(main.level.get("act", 0)) == 3 or int(main.level.get("act", 0)) == 1 + (lv2 + 1) % 3)
+	# run rules and the leaderboard
+	main.scores.persist = false
+	main.scores.reset()
+	check("placeholder scores are under ELS", main.scores.entries.size() == 10 and main.scores.entries[0].name == "ELS")
+	check("every act has a goal and a clock", main.goal() > 0 and main.time_limit() >= 45 * 60)
+	main.phase = "play"
+	main.run_clean = true
+	main.funding = 500
+	main.run_time = 3000
+	main.play_time = main.time_limit()
+	await frames(2)
+	check("running out the act clock ends the run", main.phase == "over" and main.final_funding == 500)
+	check("a big run makes first place", main.new_rank == 0)
+	main.phase_t = 500
+	await frames(2)
+	check("then it asks for initials", main.phase == "enter")
+	joy_button(JOY_BUTTON_DPAD_RIGHT, true)
+	await frames(2)
+	joy_button(JOY_BUTTON_DPAD_RIGHT, false)
+	await frames(2)
+	check("right changes the letter", int(main.entry[0]) == 1)
+	for i in 3:
+		joy_button(JOY_BUTTON_A, true)
+		await frames(2)
+		joy_button(JOY_BUTTON_A, false)
+		await frames(2)
+	check("three presses enter the initials", main.phase == "board" and main.scores.entries[0].name == "BAA" and int(main.scores.entries[0].funding) == 500)
+	check("the board keeps ten entries", main.scores.entries.size() == 10 and main.scores.entries[1].name == "ELS")
+	check("equal funding ranks the quicker run first", main.scores.rank(400, 100) == 1 and main.scores.rank(400, 570 * 60) == 2 and main.scores.rank(10, 10) == -1)
+	main.phase_t = 16 * 60
+	await frames(2)
+	check("the board returns to the title with the run cleared", main.phase == "title" and main.funding == 0 and main.level_no == 0)
+	joy_button(JOY_BUTTON_A, true)
+	joy_button(JOY_BUTTON_A, false)
+	await frames(2)
+	main.phase = "play"
+	main.sim.p.gems = main.goal() - 1
+	main.sim.p.won = true
+	await frames(2)
+	check("reaching the flag short of the goal ends the run", main.phase == "over" and main.over_reason.begins_with("FUNDING GOAL MISSED"))
+	main._to_title()
 
 	Input.joy_connection_changed.emit(0, true)
 	await frames(2)

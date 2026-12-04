@@ -51,10 +51,6 @@ func buttons() -> Dictionary:
 		"right": [Vector2(370 * u, s.y - 175 * u), 82.0 * u, ">", true],
 		"down": [Vector2(245 * u, s.y - 72 * u), 62.0 * u, "v", true],
 		"jump": [Vector2(s.x - 170 * u, s.y - 160 * u), 120.0 * u, "JUMP", true],
-		"next": [Vector2(s.x - 70 * u, 64 * u), 46.0 * u, "NEXT", false],
-		"bot": [Vector2(s.x - 180 * u, 64 * u), 46.0 * u, "BOT", false],
-		"crt": [Vector2(s.x - 290 * u, 64 * u), 46.0 * u, "CRT", false],
-		"restart": [Vector2(s.x - 400 * u, 64 * u), 46.0 * u, "RETRY", false],
 	}
 
 

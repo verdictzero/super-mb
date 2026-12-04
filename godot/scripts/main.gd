@@ -41,6 +41,20 @@ var phase_t := 0
 var score := 0
 var funding := 0 # coins banked from the acts already finished; this act's are in sim.p.gems
 var fund_hud: Control
+# a run: every act has a clock and a funding goal, and the whole run is capped (RUN_CAP frames)
+const RUN_CAP := 600 * 60
+var run_time := 0          # frames played this run, across acts
+var run_clean := true      # false once the bot, a level skip or a debug key was used: not ranked
+var scores := Scores.new()
+var board_view: Node2D
+var over_reason := ""
+var final_funding := 0
+var final_frames := 0
+var new_rank := -1
+var entry := [0, 0, 0]     # initials being entered, as letter numbers
+var entry_pos := 0
+var _held := [false, false, false, false]
+var _repeat := 0
 var play_time := 0
 var tally := {}
 var skip := false          # set by any key, button or tap during the tally
@@ -50,7 +64,6 @@ var morph := {"v": 0.0, "vel": 0.0, "axis": 0.0, "lean": 0.0, "lag": 0.0, "was_j
 var world: Node2D
 var player_view: Node2D
 var game_vp: SubViewport
-var hud: Label
 var plain_view: TextureRect
 var crt_view: ColorRect
 var crt_on := true
@@ -89,8 +102,9 @@ func _ready() -> void:
 	_build_nodes()
 	_apply_layout()
 	get_viewport().size_changed.connect(_apply_layout)
+	scores.load_file()
 	load_level(0)
-	phase = "title" # the title screen, once, before the first act
+	phase = "title" # the title screen; it comes back after every run
 
 
 func _build_nodes() -> void:
@@ -121,6 +135,16 @@ func _build_nodes() -> void:
 	title_view.main = self
 	title_view.logo = load("res://assets/logo.png")
 	root.add_child(title_view)
+	fund_hud = Control.new() # funding counters and the act clock; inside the game picture, so the CRT filter covers them
+	fund_hud.position = Vector2(18, 14)
+	fund_hud.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	fund_hud.draw.connect(_draw_funding)
+	root.add_child(fund_hud)
+	board_view = Node2D.new()
+	board_view.set_script(load("res://scripts/board_view.gd"))
+	board_view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	board_view.main = self
+	root.add_child(board_view)
 
 	# CRT passes: signal -> phosphor (feeds back on itself) -> blur H -> blur V -> tube on screen
 	# (sizes are set by _apply_layout, which runs again whenever the screen changes shape)
@@ -152,17 +176,6 @@ func _build_nodes() -> void:
 	mat_tube.set_shader_parameter("u_bloom", bv[0].get_texture())
 	crt_view.material = mat_tube
 	layer.add_child(crt_view)
-	fund_hud = Control.new() # TOTAL FUNDING over FUNDING, with a spinning coin
-	fund_hud.position = Vector2(12, 8)
-	fund_hud.draw.connect(_draw_funding)
-	layer.add_child(fund_hud)
-	hud = Label.new()
-	hud.position = Vector2(12, 78)
-	hud.add_theme_font_size_override("font_size", 16)
-	hud.add_theme_color_override("font_outline_color", Color.BLACK)
-	hud.add_theme_constant_override("outline_size", 6)
-	hud.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	layer.add_child(hud)
 	sfx = Node.new()
 	sfx.set_script(load("res://scripts/sfx.gd"))
 	add_child(sfx)
@@ -260,7 +273,6 @@ func _apply_layout() -> void:
 	for c in [plain_view, crt_view]:
 		c.position = Vector2.ZERO
 		c.size = sz
-	hud.size = Vector2(sz.x - 24.0, 0.0)
 	mat_tube.set_shader_parameter("u_out", sz)
 	var v := view_for(sz)
 	if v == view and passes[0].vp.size == Vector2i(v): # nothing to resize
@@ -329,11 +341,11 @@ var pad_stick_y := {}   # device -> left stick y
 
 func _input(event: InputEvent) -> void:
 	if phase == "title" and event.is_pressed() and not event.is_echo() and (event is InputEventKey or event is InputEventJoypadButton or event is InputEventScreenTouch or event is InputEventMouseButton):
-		_start_act() # any key, button or tap starts the game
+		_start_run() # any key, button or tap starts the game
 		sfx.play("special_ring")
 		get_viewport().set_input_as_handled()
 		return
-	if phase == "tally" and event.is_pressed() and not event.is_echo() and (event is InputEventKey or event is InputEventJoypadButton or event is InputEventScreenTouch or event is InputEventMouseButton):
+	if phase in ["tally", "over", "board"] and event.is_pressed() and not event.is_echo() and (event is InputEventKey or event is InputEventJoypadButton or event is InputEventScreenTouch or event is InputEventMouseButton):
 		skip = true
 	if event is InputEventJoypadButton:
 		var key := "%d:%d" % [event.device, event.button_index]
@@ -386,9 +398,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			JOY_BUTTON_START:
 				touch_tap("restart")
 			JOY_BUTTON_RIGHT_SHOULDER:
-				load_level(level_no + 1)
+				_skip_level(1)
 			JOY_BUTTON_LEFT_SHOULDER:
-				load_level(level_no - 1)
+				_skip_level(-1)
 			JOY_BUTTON_X:
 				touch_tap("bot")
 			JOY_BUTTON_Y:
@@ -402,13 +414,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_R:
 			sim.reset(false)
 			bot = Bot.new()
-			_start_act()
+			_restart_act()
 		KEY_N:
-			load_level(level_no + 1)
+			_skip_level(1)
 		KEY_P:
-			load_level(level_no - 1)
+			_skip_level(-1)
 		KEY_B:
 			use_bot = not use_bot
+			run_clean = false
 			bot = Bot.new()
 		KEY_C:
 			_set_crt(not crt_on)
@@ -426,16 +439,17 @@ func _unhandled_input(event: InputEvent) -> void:
 func touch_tap(button: String) -> void:
 	match button:
 		"next":
-			load_level(level_no + 1)
+			_skip_level(1)
 		"bot":
 			use_bot = not use_bot
+			run_clean = false
 			bot = Bot.new()
 		"crt":
 			_set_crt(not crt_on)
 		"restart":
 			sim.reset(false)
 			bot = Bot.new()
-			_start_act()
+			_restart_act()
 
 
 func _physics_process(_delta: float) -> void:
@@ -445,11 +459,24 @@ func _physics_process(_delta: float) -> void:
 	anim_tick = clock / 5
 	var p: Dictionary = sim.p
 	if phase == "title": # waiting on the title screen; the scenery keeps moving
+		phase_t += 1
 		return
 	if phase == "intro": # the title card holds the player still
 		phase_t += 1
 		if phase_t >= INTRO_OUT:
 			phase = "play"
+		return
+	if phase in ["over", "enter", "board"]:
+		_run_end_tick()
+		return
+	if p.won and phase != "tally" and int(p.gems) < goal():
+		_game_over("FUNDING GOAL MISSED: %d OF %d" % [int(p.gems), goal()])
+		return
+	if not p.won and play_time >= time_limit():
+		_game_over("OUT OF TIME")
+		return
+	if not p.won and run_time >= RUN_CAP:
+		_game_over("CLOSING BELL: 10 MINUTES UP")
 		return
 	if p.won: # tally: wait, drain the bonuses into the total, hold, then go to the next level
 		if phase != "tally":
@@ -491,15 +518,14 @@ func _physics_process(_delta: float) -> void:
 			player_view.trail.clear()
 	elif use_bot:
 		play_time += 1
+		run_time += 1
 		var keys := bot.input(sim)
 		sim.step(keys[0], keys[1], keys[2], keys[3])
 	else:
 		play_time += 1
-		var left: bool = Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A) or touch.is_held("left") or _pad("left")
-		var right: bool = Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D) or touch.is_held("right") or _pad("right")
-		var jump: bool = touch.is_held("jump") or _pad("jump") or Input.is_physical_key_pressed(KEY_CTRL) or Input.is_physical_key_pressed(KEY_ALT) or Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_Z) or Input.is_physical_key_pressed(KEY_W)
-		var down: bool = Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_S) or touch.is_held("down") or _pad("down")
-		sim.step(left, right, jump, down)
+		run_time += 1
+		var k := _keys()
+		sim.step(k[0], k[1], k[2], k[3])
 	_effects()
 
 
@@ -508,16 +534,10 @@ func _process(_delta: float) -> void:
 		return
 	_debug_shot()
 	var p: Dictionary = sim.p
-	hud.visible = phase != "title"
-	fund_hud.visible = hud.visible
-	var tall := screen_size().y > screen_size().x # portrait: counters big enough to read across an arcade
-	fund_hud.scale = Vector2.ONE * (1.7 if tall else 1.0)
-	hud.position.y = 128.0 if tall else 78.0
+	fund_hud.visible = phase in ["play", "tally"]
+	var fs := 1.0 if view.y > view.x else 0.8
+	fund_hud.scale = Vector2.ONE * fs
 	fund_hud.queue_redraw()
-	hud.text = "%s Zone, Act %d    score %d    time %d:%02d    speed %.1f    path %s    %s%s" % [
-		level.get("name", ""), int(level.get("act", 1)), score, play_time / 3600, (play_time / 60) % 60, absf(p.gsp if p.grounded else Vector2(p.xsp, p.ysp).length()) / 2.0, p.path,
-		"bot playing" if use_bot else "",
-		"" if touch.shown or cabinet else ("\n(A) jump  (Down + A, let go) spin dash  (Start) retry  (L1/R1) level  (X) bot  (Y) CRT" if touch.mode == "pad" else "\n[Down + Space, let go] spin dash  [N/P] level  [B] bot  [C] CRT  [M] mask  [V] sound  [R] restart")]
 	if crt_on:
 		crt_frame += 1.0
 		degauss *= 0.965
@@ -537,19 +557,130 @@ func _draw_funding() -> void:
 	var id := int(names.get("coin_%d" % coin_frame(), 0))
 	if id > 0:
 		fund_hud.draw_texture_rect_region(tiles_tex, Rect2(0, 6, 56, 56), Rect2(((id - 1) % 32) * 32, ((id - 1) / 32) * 32, 32, 32))
-	var rows := [["TOTAL FUNDING", funding + int(sim.p.gems), Color.html("#39ff5a")], ["FUNDING", int(sim.p.gems), Color.html("#ffd21e")]]
+	var got := int(sim.p.gems)
+	var left := maxi(0, time_limit() - play_time)
+	var hurry := left < 600 and (clock / 15) % 2 == 0 # the clock flashes in the last ten seconds
+	var rows := [
+		["TOTAL FUNDING", str(funding + got), Color.html("#39ff5a"), Color.WHITE],
+		["FUNDING", "%d / %d" % [got, goal()], Color.html("#ffd21e"), Color.html("#39ff5a") if got >= goal() else Color.WHITE],
+		["TIME", "%d:%02d" % [(left + 59) / 3600, ((left + 59) / 60) % 60], Color.html("#12b8ff"), Color.html("#ff2fb4") if hurry else Color.WHITE],
+		["RUN", "%d:%02d" % [(maxi(0, RUN_CAP - run_time) + 59) / 3600, ((maxi(0, RUN_CAP - run_time) + 59) / 60) % 60], Color(1, 1, 1, 0.75), Color(1, 1, 1, 0.75)], # time left before the closing bell
+	]
+	var ink := Color(0.08, 0.04, 0.18)
 	for i in rows.size():
 		var y := 28.0 + i * 32.0
-		for pass_no in 2: # outline, then fill
-			var o := 8 if pass_no == 0 else 0
-			var c: Color = Color(0.08, 0.04, 0.18) if pass_no == 0 else rows[i][2]
-			var cn: Color = Color(0.08, 0.04, 0.18) if pass_no == 0 else Color.WHITE
-			if pass_no == 0:
-				fund_hud.draw_string_outline(font, Vector2(66, y), rows[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 26, o, c)
-				fund_hud.draw_string_outline(font, Vector2(66, y), str(rows[i][1]), HORIZONTAL_ALIGNMENT_RIGHT, 330, 26, o, cn)
-			else:
-				fund_hud.draw_string(font, Vector2(66, y), rows[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 26, c)
-				fund_hud.draw_string(font, Vector2(66, y), str(rows[i][1]), HORIZONTAL_ALIGNMENT_RIGHT, 330, 26, cn)
+		fund_hud.draw_string_outline(font, Vector2(66, y), rows[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 26, 8, ink)
+		fund_hud.draw_string_outline(font, Vector2(66, y), rows[i][1], HORIZONTAL_ALIGNMENT_RIGHT, 360, 26, 8, ink)
+		fund_hud.draw_string(font, Vector2(66, y), rows[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 26, rows[i][2])
+		fund_hud.draw_string(font, Vector2(66, y), rows[i][1], HORIZONTAL_ALIGNMENT_RIGHT, 360, 26, rows[i][3])
+
+
+## this act's funding goal (coins) and clock (frames)
+func goal() -> int:
+	return int(level.get("goal", 0))
+
+
+func time_limit() -> int:
+	return int(level.get("timeLimit", 120)) * 60
+
+
+## left, right, jump, down from every input: keyboard, controller and the touch overlay
+func _keys() -> Array:
+	var left: bool = Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A) or touch.is_held("left") or _pad("left")
+	var right: bool = Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D) or touch.is_held("right") or _pad("right")
+	var jump: bool = touch.is_held("jump") or _pad("jump") or Input.is_physical_key_pressed(KEY_CTRL) or Input.is_physical_key_pressed(KEY_ALT) or Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_Z) or Input.is_physical_key_pressed(KEY_W)
+	var down: bool = Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_S) or touch.is_held("down") or _pad("down")
+	return [left, right, jump, down]
+
+
+## the title screen takes turns with the leaderboard
+func showing_board() -> bool:
+	return phase == "title" and phase_t % 1080 >= 600
+
+
+func _start_run() -> void:
+	if level_no != 0 or sim.frame > 0:
+		load_level(0)
+	funding = 0
+	run_time = 0
+	run_clean = not use_bot
+	_start_act()
+
+
+func _skip_level(by: int) -> void:
+	run_clean = false
+	load_level(level_no + by)
+
+
+## start the act again without winding its clock back
+func _restart_act() -> void:
+	var t := play_time
+	_start_act()
+	play_time = t
+
+
+## The run is over. Only funding from finished acts counts; it is ranked if the run was played
+## straight (no bot, no level skipping).
+func _game_over(reason: String) -> void:
+	phase = "over"
+	phase_t = 0
+	skip = false
+	over_reason = reason
+	final_funding = funding
+	final_frames = run_time
+	new_rank = scores.rank(final_funding, final_frames) if run_clean else -1
+	sfx.play("ring_loss")
+
+
+func _to_title() -> void:
+	load_level(0)
+	funding = 0
+	run_time = 0
+	new_rank = -1
+	phase = "title"
+	phase_t = 0
+
+
+func _run_end_tick() -> void:
+	phase_t += 1
+	match phase:
+		"over": # hold the result, then initials if it made the board
+			if (skip and phase_t > 90) or phase_t > 420:
+				phase = "enter" if new_rank >= 0 else "board"
+				phase_t = 0
+				entry = [0, 0, 0]
+				entry_pos = 0
+				_held = [true, true, true, true] # buttons held from play do not count as presses
+		"enter":
+			var k := _keys()
+			var hit := [false, false, false, false]
+			var any := false
+			for i in 4:
+				hit[i] = k[i] and not _held[i]
+				any = any or k[i]
+			_repeat = _repeat + 1 if any else 0
+			if _repeat > 24 and _repeat % 6 == 0: # holding left or right runs through the letters
+				hit[0] = hit[0] or k[0]
+				hit[1] = hit[1] or k[1]
+			_held = k
+			if hit[0] or hit[1]:
+				entry[entry_pos] = posmod(int(entry[entry_pos]) + (1 if hit[1] else -1), 26)
+				sfx.play("point_add")
+			elif hit[3] and entry_pos > 0:
+				entry_pos -= 1
+			elif hit[2]:
+				entry_pos += 1
+				sfx.play("checkpoint")
+			if entry_pos >= 3 or phase_t > 45 * 60: # done, or left alone for 45 seconds
+				entry_pos = mini(entry_pos, 2)
+				new_rank = scores.add("%c%c%c" % [65 + int(entry[0]), 65 + int(entry[1]), 65 + int(entry[2])], final_funding, final_frames)
+				phase = "board"
+				phase_t = 0
+				sfx.play("tally")
+		"board":
+			if (skip and phase_t > 45) or phase_t > 15 * 60:
+				_to_title()
+	skip = false
 
 
 func _start_act() -> void:
@@ -685,6 +816,12 @@ func _debug_shot() -> void:
 			use_bot = true
 		if _shot_args.has("nocrt"):
 			_set_crt(false)
+		if _shot_args.has("end"): # --end=<funding>: jump to the end-of-run screens
+			funding = int(_shot_args["end"])
+			run_time = 7 * 3600 + 1234
+			run_clean = true
+			scores.persist = false
+			_game_over("OUT OF TIME")
 	if _shot_args.has("shot") and clock >= int(_shot_args.get("frames", "240")):
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(_shot_args["shot"])
