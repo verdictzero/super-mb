@@ -204,8 +204,8 @@ The web demo has the coins and funding counters but not these run rules.
   down to drop into a separate underground room of coins, built when entered, with a pipe at the
   far end that leads back. What is collected comes back with the player; the clocks keep running.
   The cave art is `godot/assets/underground/cave.png`, drawn by `scripts/underground-art.py`.
-- **The boss.** Every act 3 ends with THE RED HAT: a mechanical ball four times the player's size
-  wearing the owner's red hat (`godot/assets/boss/hat.png`, made by `scripts/hat-sprite.py`). It
+- **The boss.** Every act 3 ends with THE RED HAT: a mechanical ball tucked up inside the owner's big red hat, about
+  four players across in all (`godot/assets/boss/hat.png`, made by `scripts/hat-sprite.py`). It
   rolls up and down the last 27 tiles before the flag, faster with each hit, and hops once hurt.
   Roll or spin dash into it, land on it from above, or hit it at speed: six hits beat it, it bursts
   into 20 coins, and only then does the flag count. Touching it any other way is a hit on the player.

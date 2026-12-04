@@ -246,7 +246,7 @@ func _initialize() -> void:
 	main.phase = "play"
 	main.use_bot = false
 	var boss: Dictionary = main.boss
-	check("act 3 has a boss four times the player's size", boss != null and int(boss.hp) == main.BOSS_HP and is_equal_approx(main.BOSS_R, 4.0 * Sim.R))
+	check("act 3 has a boss", boss != null and int(boss.hp) == main.BOSS_HP and main.BOSS_R > 2.0 * Sim.R)
 	main.sim.p.x = boss.x0
 	main._boss_tick()
 	check("the flag does not count while the boss stands", boss.awake and main.sim.goal_x > 1e9)

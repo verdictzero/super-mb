@@ -340,8 +340,8 @@ func _starpost(pos: Vector2, o: Dictionary) -> void:
 	draw_colored_polygon(star, Color.WHITE if lit else Color(1, 1, 1, 0.75))
 
 
-## The boss: a riveted steel ball with a hazard-striped rim that turns as it rolls, a visor with
-## a red eye that follows the player, and the red hat riding on top.
+## The boss: a riveted steel ball with a hazard-striped rim that turns as it rolls, half hidden
+## up inside the red hat.
 func _boss(b: Dictionary, cx: float, cy: float) -> void:
 	var r: float = main.BOSS_R
 	var at := Vector2(b.x - cx, b.y - cy)
@@ -374,21 +374,13 @@ func _boss(b: Dictionary, cx: float, cy: float) -> void:
 	draw_circle(Vector2.ZERO, r * 0.1, Color.html("#c8d0f0"))
 	draw_set_transform(at, 0.0, Vector2.ONE)
 	draw_arc(Vector2.ZERO, r - 30.0, -2.6, -1.7, 16, Color(1, 1, 1, 0.55), 6.0) # glint: does not turn
-	# visor and eye
-	var look := (Vector2(main.sim.p.x - b.x, main.sim.p.y - b.y)).normalized()
-	var slot := Rect2(-r * 0.5, -r * 0.3, r, r * 0.34)
-	draw_rect(slot.grow(4.0), ink)
-	draw_rect(slot, Color.html("#1a0a26"))
-	var eye := Vector2(look.x * r * 0.3, -r * 0.13 + look.y * r * 0.06)
-	draw_circle(eye, r * 0.12, Color.html("#ff2a2a"))
-	draw_circle(eye, r * 0.06, Color.html("#ffd0c0") if (int(t) / 6) % 5 != 0 else Color.html("#ff2a2a"))
 	if int(b.flash) > 0 and (int(b.flash) / 3) % 2 == 0: # hit: it flashes white
 		draw_circle(Vector2.ZERO, r, Color(1, 1, 1, 0.7))
-	# the hat, sitting on top, rocking with the roll
+	# the hat, drawn over the ball and pulled well down, so the ball sits up inside it
 	if main.hat_tex != null:
 		var hw := float(main.hat_tex.get_width()) * 2.0
 		var hh := float(main.hat_tex.get_height()) * 2.0
-		draw_set_transform(at + Vector2(0, -r + 26.0), sin(t / 11.0) * 0.06 + float(b.vx) * 0.012, Vector2(-1.0 if float(b.vx) > 0.0 else 1.0, 1.0))
+		draw_set_transform(at + Vector2(0, -r * 0.2), sin(t / 11.0) * 0.06 + float(b.vx) * 0.012, Vector2(-1.0 if float(b.vx) > 0.0 else 1.0, 1.0))
 		draw_texture_rect(main.hat_tex, Rect2(-hw / 2.0, -hh, hw, hh), false)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if b.awake and int(b.hp) > 0: # its health, along the bottom of the screen

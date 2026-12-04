@@ -118,10 +118,10 @@ var lives := LIVES # for the whole run; the last one lost ends it
 # the giant ring: one per act, floating where a coin is on a high route past the middle of the
 # level; touching it starts the bonus stage (bonus.gd). null when the act has none.
 var console: Node2D
-# The boss of every act 3: a mechanical ball four times the player's size, wearing a red hat.
+# The boss of every act 3: a mechanical ball tucked up inside a big red hat.
 # It rolls up and down the last stretch before the flag, and the flag does not count until it
 # is beaten: roll or spin dash into it, land on it from above, or hit it at speed.
-const BOSS_R := 4.0 * Sim.R
+const BOSS_R := 2.6 * Sim.R # the ball; with the hat over it the boss stands about four players tall and wide
 const BOSS_HP := 6
 var boss = null # {x, y, vx, vy, hp, flash, ang, x0, x1, home, goal, awake, dead_t, grounded}, or null
 var hat_tex: Texture2D
