@@ -42,7 +42,7 @@ func _draw() -> void:
 			_text("ROUND OVER", cx, y0, 54 if view.x > 640 else 46, PINK)
 			_text(main.over_reason, cx, y0 + 52, 28, Color.WHITE)
 			_text("TOTAL FUNDING", cx, y0 + 130, 26, GREEN)
-			_text(str(main.final_funding), cx, y0 + 182, 52, Color.WHITE)
+			_text(main.money(main.final_funding), cx, y0 + 182, 52, Color.WHITE)
 			_text("TIME  " + clock_text(main.final_frames), cx, y0 + 230, 26, YELLOW)
 			if main.new_rank >= 0 and (t / 20) % 2 == 0:
 				_text("NEW HIGH SCORE!  NO. %d" % (main.new_rank + 1), cx, y0 + 290, 30, BLUE)
@@ -60,7 +60,7 @@ func _draw() -> void:
 					draw_rect(Rect2(x - 38, y0 + 78, 76, 104), Color(PINK, 0.35 + 0.25 * sin(main.clock / 6.0)))
 				_text(char(65 + int(main.entry[i])), x, y0 + 160, 84, YELLOW if here else Color.WHITE)
 				draw_rect(Rect2(x - 34, y0 + 176, 68, 6), YELLOW if here else Color(1, 1, 1, 0.5))
-			_text("FUNDING %d   TIME %s" % [main.final_funding, clock_text(main.final_frames)], cx, y0 + 232, 24, GREEN)
+			_text("FUNDING %s   TIME %s" % [main.money(main.final_funding), clock_text(main.final_frames)], cx, y0 + 232, 24, GREEN)
 			var hint := "LEFT / RIGHT  LETTER      JUMP  OK      DOWN  BACK"
 			_text(hint, cx, y0 + 276, 18 if view.x > 640 else 15, Color(1, 1, 1, 0.85))
 		_:
@@ -86,7 +86,7 @@ func _board(view: Vector2, cx: float, tall: bool) -> void:
 		var c := YELLOW if mine else (GREEN if i == 0 else Color.WHITE)
 		_text("%d." % (i + 1), cx - half + 44.0, y, size, c, 2)
 		_text(String(e.name), cx - half + 64.0, y, size, c, 0)
-		_text(str(int(e.funding)), cx + half * 0.38, y, size, c, 2)
+		_text(main.money(int(e.funding)), cx + half * 0.38, y, size, c, 2)
 		_text(clock_text(int(e.frames)), cx + half, y, size, c, 2)
 	if main.phase == "title" and (main.clock / 30) % 2 == 0:
 		_text("TAP TO START" if main.touch.mode == "touch" else "PRESS ANY BUTTON", cx, view.y - 24.0, 24, Color.WHITE)

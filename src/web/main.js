@@ -237,7 +237,7 @@ function draw() {
   if (state.phase !== 'title') drawFunding(sheet, p);
   $('hudScore').textContent = state.score;
   $('hudTime').textContent = `${Math.floor(state.time / 3600)}:${String(Math.floor(state.time / 60) % 60).padStart(2, '0')}`;
-  $('hudGems').textContent = p.gems; $('hudTotal').textContent = state.funding + p.gems;
+  $('hudGems').textContent = money(p.gems); $('hudTotal').textContent = money(state.funding + p.gems);
   $('hudSpeed').textContent = (Math.abs(p.grounded ? p.gsp : Math.hypot(p.xsp, p.ysp)) * (16 / T)).toFixed(1);
   $('hudAngle').textContent = Math.round(p.ang);
   $('hudPath').textContent = p.path;
@@ -288,12 +288,13 @@ function drawTitleCard(t, level) {
   g.fillStyle = '#ff2fb4'; g.beginPath(); g.arc(ax, ay, 50, 0, 2 * Math.PI); g.fill();
   label('ACT', ax, ay - 14, 20, '#39ff5a', 'center'); label(String(level.act || 1), ax, ay + 34, 50, '#fff', 'center');
 }
+const money = (coins) => '$' + coins + 'M'; // every coin is a million dollars
 const coinFrame = (phase = 0, speed = 5) => ((Math.floor((state.clock || 0) / speed + phase) % COIN_FRAMES) + COIN_FRAMES) % COIN_FRAMES;
 // Funding counters, top left: the running total across acts over this act's coins.
 function drawFunding(sheet, p) {
   drawTile(sheet, ts.names[`coin_${coinFrame()}`], 20, 24); // kept clear of the CRT's curved corner
-  label('TOTAL FUNDING', 60, 40, 22, '#39ff5a'); label(String(state.funding + p.gems), 310, 40, 22, '#fff', 'right');
-  label('FUNDING', 60, 66, 22, '#ffd21e'); label(String(p.gems), 310, 66, 22, '#fff', 'right');
+  label('TOTAL FUNDING', 60, 40, 22, '#39ff5a'); label(money(state.funding + p.gems), 310, 40, 22, '#fff', 'right');
+  label('FUNDING', 60, 66, 22, '#ffd21e'); label(money(p.gems), 310, 66, 22, '#fff', 'right');
 }
 // Score tally: heading and rows slide in, then the bonuses drain into the total.
 function drawTally(t, level) {
@@ -304,7 +305,7 @@ function drawTally(t, level) {
   label(`${level.name.toUpperCase()} ZONE  ACT ${level.act || 1}`, VW / 2 - hx, 164, 30, '#fff', 'center');
   [['TIME BONUS', y.time], ['FUNDING BONUS', y.gems], ['SCORE', y.total], ['TOTAL FUNDING', state.funding + state.sim.p.gems]].forEach(([name, v], i) => {
     const yy = 226 + i * 46 + (i >= 2 ? 12 : 0), dx = (1 - row(i)) * VW;
-    label(name, 210 - dx, yy, 30, i === 3 ? '#39ff5a' : '#ffd21e'); label(String(v), 600 + dx, yy, 30, '#fff', 'right');
+    label(name, 210 - dx, yy, 30, i === 3 ? '#39ff5a' : '#ffd21e'); label(i === 3 ? money(v) : String(v), 600 + dx, yy, 30, '#fff', 'right');
   });
 }
 function tick() {

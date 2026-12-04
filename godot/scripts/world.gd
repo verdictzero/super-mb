@@ -204,7 +204,7 @@ func _title_card(t: int, lvl: Dictionary) -> void:
 	var zy := (view.y - 120.0) * 0.6
 	_label(zone, view.x - 30 + 700.0 * (1.0 - _ease((t - 6) / float(main.INTRO_IN)) * (1.0 - o)), zy, zsize, Color.WHITE, 2)
 	_label("ZONE", view.x - 30 + 700.0 * (1.0 - _ease((t - 14) / float(main.INTRO_IN)) * (1.0 - o)), zy + zsize * 0.6 + 26.0, 46, Color.WHITE, 2)
-	var brief := "RAISE %d IN %d:%02d" % [main.goal(), main.time_limit() / 3600, (main.time_limit() / 60) % 60]
+	var brief := "RAISE %s IN %d:%02d" % [main.money(main.goal()), main.time_limit() / 3600, (main.time_limit() / 60) % 60]
 	_label(brief, view.x - 30 + 700.0 * (1.0 - _ease((t - 22) / float(main.INTRO_IN)) * (1.0 - o)), zy + zsize * 0.6 + 66.0, 26, Color.html("#ffd21e"), 2)
 	var ay := view.y - 60.0 + 200.0 * (1.0 - _ease((t - 20) / float(main.INTRO_IN)) * (1.0 - o))
 	var ax := view.x - 90.0 # act badge, bottom right
@@ -230,7 +230,7 @@ func _tally(t: int, lvl: Dictionary) -> void:
 		var dx := (1.0 - _ease((t - 30 - i * 10) / 22.0)) * view.x
 		var half := minf(200.0, view.x / 2.0 - 30.0)
 		_label(rows[i][0], view.x / 2.0 - half - dx, yy, 30 if view.x > 640 else 26, Color.html("#39ff5a") if i == 3 else yellow)
-		_label(str(int(rows[i][1])), view.x / 2.0 + half + dx, yy, 30, Color.WHITE, 2)
+		_label(main.money(int(rows[i][1])) if i == 3 else str(int(rows[i][1])), view.x / 2.0 + half + dx, yy, 30, Color.WHITE, 2)
 
 
 ## one horizontal strip of a parallax layer, tiled across the view

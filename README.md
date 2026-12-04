@@ -143,7 +143,7 @@ keeps dropping) and `maze` (basements under every plateau and extra tiers).
 Generated levels get a zone name and an act number. The game opens on a title screen with the SUPER MATT BERNHARDT logo (`assets/logo.png`,
 supplied by the owner) over the first zone's scenery; any key, button or tap starts. Each act runs **title card -> play -> score
 tally**: a card with coloured bands and the zone name flies in and out before you can move, and at
-the goal the time bonus and funding bonus count into the score. Coins are **funding**: the HUD shows
+the goal the time bonus and funding bonus count into the score. Coins are **funding**, a million dollars each (`$27M`): the HUD shows
 FUNDING (this act's coins) under TOTAL FUNDING (every finished act's coins plus this one's), and an
 act's funding joins the total when you finish it. Level data still calls the pickup a `gem`. Score comes from coins (10), enemies
 (100), bonus blocks (50) and bricks (10). Both screens are in the web demo and the Godot port.

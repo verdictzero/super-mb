@@ -470,7 +470,7 @@ func _physics_process(_delta: float) -> void:
 		_run_end_tick()
 		return
 	if p.won and phase != "tally" and int(p.gems) < goal():
-		_game_over("FUNDING GOAL MISSED: %d OF %d" % [int(p.gems), goal()])
+		_game_over("FUNDING GOAL MISSED: %s OF %s" % [money(int(p.gems)), money(goal())])
 		return
 	if not p.won and play_time >= time_limit():
 		_game_over("OUT OF TIME")
@@ -561,8 +561,8 @@ func _draw_funding() -> void:
 	var left := maxi(0, time_limit() - play_time)
 	var hurry := left < 600 and (clock / 15) % 2 == 0 # the clock flashes in the last ten seconds
 	var rows := [
-		["TOTAL FUNDING", str(funding + got), Color.html("#39ff5a"), Color.WHITE],
-		["FUNDING", "%d / %d" % [got, goal()], Color.html("#ffd21e"), Color.html("#39ff5a") if got >= goal() else Color.WHITE],
+		["TOTAL FUNDING", money(funding + got), Color.html("#39ff5a"), Color.WHITE],
+		["FUNDING", "%s / %s" % [money(got), money(goal())], Color.html("#ffd21e"), Color.html("#39ff5a") if got >= goal() else Color.WHITE],
 		["TIME", "%d:%02d" % [(left + 59) / 3600, ((left + 59) / 60) % 60], Color.html("#12b8ff"), Color.html("#ff2fb4") if hurry else Color.WHITE],
 		["RUN", "%d:%02d" % [(maxi(0, RUN_CAP - run_time) + 59) / 3600, ((maxi(0, RUN_CAP - run_time) + 59) / 60) % 60], Color(1, 1, 1, 0.75), Color(1, 1, 1, 0.75)], # time left before the closing bell
 	]
@@ -573,6 +573,11 @@ func _draw_funding() -> void:
 		fund_hud.draw_string_outline(font, Vector2(66, y), rows[i][1], HORIZONTAL_ALIGNMENT_RIGHT, 360, 26, 8, ink)
 		fund_hud.draw_string(font, Vector2(66, y), rows[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 26, rows[i][2])
 		fund_hud.draw_string(font, Vector2(66, y), rows[i][1], HORIZONTAL_ALIGNMENT_RIGHT, 360, 26, rows[i][3])
+
+
+## every coin is a million dollars
+static func money(coins: int) -> String:
+	return "$%dM" % coins
 
 
 ## this act's funding goal (coins) and clock (frames)
