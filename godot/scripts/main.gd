@@ -847,7 +847,7 @@ func _hurt_check() -> void:
 			for i in n:
 				var a := PI + (i + 0.5) / n * PI
 				var v := 4.0 + (i % 3) * 2.0
-				drops.append({"x": p.x, "y": p.y, "vx": cos(a) * v, "vy": sin(a) * v - 3.0, "life": 260, "floor": p.y + Sim.R - 16.0})
+				drops.append({"x": p.x, "y": p.y, "vx": cos(a) * v, "vy": sin(a) * v - 3.0, "life": 260})
 			p.gems = 0
 			p.dead = false
 			invuln = 120
@@ -856,12 +856,19 @@ func _hurt_check() -> void:
 	for i in range(drops.size() - 1, -1, -1):
 		var q: Dictionary = drops[i]
 		q.vy += 0.3
-		q.x += q.vx
-		q.y += q.vy
-		if q.y > q.floor and q.vy > 0.0:
-			q.y = q.floor
+		# bounce off the level itself: walls turn the coin back, floors (and platforms) throw it up
+		var path: String = p.path
+		if sim.solid(int(q.x + q.vx + signf(q.vx) * 12.0), int(q.y), path):
+			q.vx *= -0.5
+		else:
+			q.x += q.vx
+		if q.vy > 0.0 and sim.solid(int(q.x), int(q.y + q.vy + 14.0), path, true):
 			q.vy *= -0.62
 			q.vx *= 0.88
+		elif q.vy < 0.0 and sim.solid(int(q.x), int(q.y + q.vy - 14.0), path):
+			q.vy = 0.0
+		else:
+			q.y += q.vy
 		q.life -= 1
 		if q.life < 215 and not p.dead and Vector2(q.x, q.y).distance_to(Vector2(p.x, p.y)) < Sim.R + 20.0:
 			p.gems += 1
