@@ -177,7 +177,7 @@ The web demo has the coins and funding counters but not these run rules.
   coin is picked up, and GAME OVER / TIME OVER lettering on the end-of-run screen. They are cut
   from three sprite sheets by `scripts/sega-sprites.py` and are Sega's art, for personal use only
   (`SOURCE.txt` in that folder). Delete the folder and the game uses its own art for all of them.
-- **Tile pack** (`godot/assets/smw/`): upright pipes in a colour per zone, the question block,
+- **Tile pack** (`godot/assets/smw/`): upright pipes, the question block,
   used block and turn block (for the bonus block, its spent state and bricks), and the log
   platform for jump-through planks. Cut from two Super Mario World sheets by
   `scripts/smw-sprites.py`; Nintendo's art, personal use only, and removable the same way.
@@ -185,7 +185,14 @@ The web demo has the coins and funding counters but not these run rules.
   tracks, every act 3 plays a boss track, and the title screen and leaderboard have a title
   theme; the `MUSIC` table in `godot/scripts/main.gd` says which goes where. V mutes everything.
 
-Neither is in the web demo.
+**Colour matching.** Pack art is redrawn in the current zone's palette when a level loads
+(`_matched_pack` in `godot/scripts/main.gd`), so it sits with the rest of the art. Tiles follow a
+light-to-dark ramp of palette slots: pipes take the zone's pipe colours, the question and turn
+blocks its golds, the used block its brick colours, logs its wood colours, spikes its steels.
+Enemies, springs, the explosion and the sparkle take the nearest of the palette's sprite colours.
+The GAME OVER / TIME OVER lettering and the "100" are left as supplied.
+
+None of this is in the web demo.
 
 ## Player
 

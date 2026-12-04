@@ -58,7 +58,19 @@ var music_track := ""
 const PACKS := ["sega", "smw"]
 var sega := {}
 var tile_art := {} # tile id -> [sprite name, x, y]: tiles drawn from a 16 px cell of a pack sprite
-const PIPE_ART := {"meadow": "pipe_green", "cavern": "pipe_blue", "dusk": "pipe_pink", "factory": "pipe_grey", "frost": "pipe_ice", "sky": "pipe_lilac", "ruins": "pipe_amber"}
+var pack_images := {} # pack name -> [Image, frames]: the art as supplied, before colour matching
+var pack_cache := {}  # theme name -> the sega table recoloured for that theme
+# Colour matching: every pack sprite is redrawn in the current zone's palette. Tiles follow a
+# light-to-dark ramp of palette slots (so pipes take the zone's pipe colours, and so on); other
+# sprites take the nearest of the palette's sprite colours; lettering is left as it is.
+const RAMPS := {
+	"pipe_": ["ink", "pipeD", "pipe", "pipeL", "white"],
+	"q_block": ["ink", "goldD", "gold", "goldL", "white"], "turn_block": ["ink", "goldD", "gold", "goldL", "white"],
+	"used_block": ["ink", "brickD", "brick", "brickL"], "log": ["ink", "woodD", "wood", "woodL"],
+	"spikes": ["steelD", "steel", "steelL", "white"],
+}
+const KEEP := ["game_over", "time_over", "pts_"]
+const SPRITE_SLOTS := ["ink", "white", "goldD", "gold", "goldL", "redD", "red", "steelD", "steel", "steelL", "foeD", "foe", "foeL", "yellow", "orange", "heroD", "hero", "heroL"]
 # a run: every act has a clock and a funding goal, and the whole run is capped (RUN_CAP frames)
 const RUN_CAP := 600 * 60
 var run_time := 0          # frames played this run, across acts
@@ -127,10 +139,9 @@ func _ready() -> void:
 	for pack in PACKS:
 		var base := "res://assets/%s/sprites" % pack
 		if ResourceLoader.exists(base + ".png") and FileAccess.file_exists(base + ".json"):
-			var tex: Texture2D = load(base + ".png")
-			var frames: Dictionary = read_json(base + ".json")
-			for sprite in frames:
-				sega[sprite] = [frames[sprite][0], frames[sprite][1], frames[sprite][2], frames[sprite][3], tex]
+			var img: Image = (load(base + ".png") as Texture2D).get_image()
+			img.convert(Image.FORMAT_RGBA8)
+			pack_images[pack] = [img, read_json(base + ".json")]
 	load_level(0)
 	phase = "title" # the title screen; it comes back after every run
 	play_music(TITLE_MUSIC)
@@ -348,7 +359,8 @@ func load_level(n: int) -> void:
 	bg_tex = load("res://assets/bg-%s.png" % theme_name)
 	props_tex = load("res://assets/props-%s.png" % theme_name)
 	tile_art.clear() # pipes in the zone's colour, blocks and log platforms, when the pack has them
-	var pipe_art: String = PIPE_ART.get(theme_name, "pipe_green")
+	sega = _matched_pack(theme_name)
+	var pipe_art := "pipe_green" # recoloured to the zone's pipe colours
 	var cells := {"bonus": ["q_block", 0, 0], "used": ["used_block", 0, 0], "brick": ["turn_block", 0, 0],
 		"plank_l": ["log", 0, 0], "plank_m": ["log", 16, 0], "plank_r": ["log", 32, 0],
 		"pipe_0_0": [pipe_art, 0, 0], "pipe_1_0": [pipe_art, 16, 0], "pipe_0_1": [pipe_art, 0, 16], "pipe_1_1": [pipe_art, 16, 16]}
@@ -639,6 +651,75 @@ func _keys() -> Array:
 ## the title screen takes turns with the leaderboard
 func showing_board() -> bool:
 	return phase == "title" and phase_t % 1080 >= 600
+
+
+## The pack sprites redrawn in a theme's palette (built once per theme).
+func _matched_pack(theme_name: String) -> Dictionary:
+	if pack_cache.has(theme_name):
+		return pack_cache[theme_name]
+	var colors: Dictionary = themes[theme_name]["colors"]
+	var table := {}
+	for pack in pack_images:
+		var img: Image = (pack_images[pack][0] as Image).duplicate()
+		var frames: Dictionary = pack_images[pack][1]
+		for sprite in frames:
+			var r := Rect2i(int(frames[sprite][0]), int(frames[sprite][1]), int(frames[sprite][2]), int(frames[sprite][3]))
+			_match_sprite(img, r, String(sprite), colors)
+		var tex := ImageTexture.create_from_image(img)
+		for sprite in frames:
+			table[sprite] = [frames[sprite][0], frames[sprite][1], frames[sprite][2], frames[sprite][3], tex]
+	pack_cache[theme_name] = table
+	return table
+
+
+func _match_sprite(img: Image, r: Rect2i, sprite: String, colors: Dictionary) -> void:
+	for k in KEEP:
+		if sprite.begins_with(k):
+			return
+	var ramp: Array = []
+	var inked := false # does the ramp start with the outline colour?
+	for k in RAMPS:
+		if sprite.begins_with(k):
+			inked = RAMPS[k][0] == "ink"
+			for slot in RAMPS[k]:
+				ramp.append(Color.html(colors[slot]))
+	var pal: Array = []
+	for slot in SPRITE_SLOTS:
+		pal.append(Color.html(colors[slot]))
+	# for a ramp: the sprite's own range of brightness, outline aside
+	var lo := 1.0
+	var hi := 0.0
+	for y in range(r.position.y, r.end.y):
+		for x in range(r.position.x, r.end.x):
+			var c := img.get_pixel(x, y)
+			if c.a > 0.5 and c.get_luminance() > 0.08:
+				lo = minf(lo, c.get_luminance())
+				hi = maxf(hi, c.get_luminance())
+	var done := {}
+	for y in range(r.position.y, r.end.y):
+		for x in range(r.position.x, r.end.x):
+			var c := img.get_pixel(x, y)
+			if c.a < 0.5:
+				continue
+			var key := c.to_rgba32()
+			if not done.has(key):
+				var to: Color
+				if not ramp.is_empty():
+					if inked and c.get_luminance() <= 0.08: # the outline
+						to = ramp[0]
+					else:
+						var first := 1 if inked else 0
+						var t := clampf((c.get_luminance() - lo) / maxf(0.001, hi - lo), 0.0, 1.0)
+						to = ramp[first + int(round(t * (ramp.size() - 1 - first)))]
+				else:
+					var best := 1e9
+					for q in pal:
+						var d: float = 2.0 * (c.r - q.r) ** 2 + 4.0 * (c.g - q.g) ** 2 + 3.0 * (c.b - q.b) ** 2
+						if d < best:
+							best = d
+							to = q
+				done[key] = to
+			img.set_pixel(x, y, done[key])
 
 
 ## a particle drawn from the sprite pack: "boom" and "spark" play their frames once, "pts" drifts up
