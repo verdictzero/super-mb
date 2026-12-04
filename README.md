@@ -206,9 +206,10 @@ The web demo has the coins and funding counters but not these run rules.
   The cave art is `godot/assets/underground/cave.png`, drawn by `scripts/underground-art.py`.
 - **The boss.** Every act 3 ends with THE RED HAT: a mechanical ball tucked up inside the owner's big red hat, about
   four players across in all (`godot/assets/boss/hat.png`, made by `scripts/hat-sprite.py`). It
-  rolls up and down the last 27 tiles before the flag, faster with each hit, and hops once hurt.
+  rolls up and down a flat arena that replaces the flag (30 tiles of the ground the flag stood on,
+  built when the act loads: `_build_arena`), faster with each hit, and hops once hurt.
   Roll or spin dash into it, land on it from above, or hit it at speed: six hits beat it, it bursts
-  into 20 coins, and only then does the flag count. Touching it any other way is a hit on the player.
+  into 20 coins, and the act is won as it would be at a flag. Touching it any other way is a hit on the player.
 - **The funding goal is a target, not a gate.** Reaching the flag short of it still passes the act.
 - **Debug console.** `~` opens it, pausing and dimming the game. `/help` lists every command
   (level select, lives, funding, clocks, god mode, teleports, rings, pipes, boss, bot, CRT, music).

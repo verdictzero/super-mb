@@ -123,6 +123,8 @@ var console: Node2D
 # is beaten: roll or spin dash into it, land on it from above, or hit it at speed.
 const BOSS_R := 2.6 * Sim.R # the ball; with the hat over it the boss stands about four players tall and wide
 const BOSS_HP := 6
+const BOSS_END := 150 # frames from the last hit to the act being won
+const ARENA := 30   # tiles of flat ground the boss is fought on
 var boss = null # {x, y, vx, vy, hp, flash, ang, x0, x1, home, goal, awake, dead_t, grounded}, or null
 var hat_tex: Texture2D
 var god := false # debug console: nothing hurts or kills, short of falling off the level
@@ -399,6 +401,8 @@ func load_level(n: int) -> void:
 			packed[i] = int(src[i])
 		raw[key] = packed
 	level = raw
+	if int(level.get("act", 0)) == 3:
+		_build_arena()
 	var theme_name: String = raw["theme"]
 	theme = themes[theme_name]
 	bg = backgrounds[theme_name]
@@ -462,13 +466,10 @@ func load_level(n: int) -> void:
 	if int(level.get("act", 0)) == 3:
 		if hat_tex == null and ResourceLoader.exists("res://assets/boss/hat.png"):
 			hat_tex = load("res://assets/boss/hat.png")
-		var flag_y := lh * TILE / 2.0
-		for o in level["objects"]:
-			if o["type"] == "goal":
-				flag_y = float(o["y"])
-		var home := Vector2(sim.goal_x - 7.0 * TILE, flag_y - BOSS_R)
-		boss = {"x": home.x, "y": home.y, "vx": -1.0, "vy": 0.0, "hp": BOSS_HP, "flash": 0, "ang": 0.0, "x0": sim.goal_x - 30.0 * TILE,
-			"x1": sim.goal_x - 3.0 * TILE, "home": home, "goal": sim.goal_x, "awake": false, "dead_t": 0, "grounded": false}
+		var ar: Dictionary = level.get("arena", {"x0": sim.goal_x - 30.0 * TILE, "x1": sim.goal_x - 3.0 * TILE, "floor": lh * TILE / 2.0})
+		var home := Vector2(float(ar["x1"]) - 4.0 * TILE, float(ar["floor"]) - BOSS_R)
+		boss = {"x": home.x, "y": home.y, "vx": -1.0, "vy": 0.0, "hp": BOSS_HP, "flash": 0, "ang": 0.0, "x0": float(ar["x0"]) + BOSS_R,
+			"x1": float(ar["x1"]) - BOSS_R, "home": home, "awake": false, "dead_t": 0, "grounded": false}
 	bot = Bot.new()
 	parts.clear()
 	player_view.trail.clear()
@@ -718,7 +719,7 @@ func _process(_delta: float) -> void:
 	_debug_shot()
 	var p: Dictionary = sim.p
 	fund_hud.visible = phase in ["play", "tally"]
-	var fs := 1.0 if view.y > view.x else 0.8
+	var fs := 0.68 if view.y > view.x else 0.8 # smaller on an upright screen, which is narrow
 	fund_hud.scale = Vector2.ONE * fs
 	fund_hud.queue_redraw()
 	if crt_on:
@@ -967,20 +968,58 @@ func _hurt_check() -> void:
 			drops.remove_at(i)
 
 
+## Act 3 ends in a boss arena, not a flag: everything from a little before the flag on is replaced by a flat run
+## of the ground the flag stood on, ARENA tiles long, with nothing on it or over it.
+func _build_arena() -> void:
+	var w := int(level["width"])
+	var h := int(level["height"])
+	var flag = null
+	for o in level["objects"]:
+		if o["type"] == "goal":
+			flag = o
+	if flag == null:
+		return
+	var fx := int(float(flag["x"]) / TILE)
+	var col := fx - 2 # the flat ground just before the flag is the pattern for the whole arena
+	var land: PackedInt32Array = level["terrain"]
+	var floor_row := maxi(0, int(float(flag["y"]) / TILE) - 3)
+	while floor_row < h - 1 and (land[floor_row * w + col] == 0 or tiles[land[floor_row * w + col]].get("mask") == null):
+		floor_row += 1
+	var nw := fx - 9 + ARENA
+	for key in ["terrain", "decor"]:
+		var src: PackedInt32Array = level[key]
+		var out := PackedInt32Array()
+		out.resize(nw * h)
+		for y in h:
+			for x in nw:
+				if x < fx - 9 and x < w:
+					out[y * nw + x] = src[y * w + x]
+				elif y >= floor_row:
+					out[y * nw + x] = src[y * w + col]
+		level[key] = out
+	var edge := (fx - 9) * TILE
+	level["objects"] = level["objects"].filter(func(o): return float(o["x"]) < edge)
+	level["props"] = level["props"].filter(func(q): return float(q["x"]) < edge - 8 * TILE)
+	level["width"] = nw
+	level["arena"] = {"x0": float(edge), "x1": float((nw - 1) * TILE), "floor": float(floor_row * TILE)}
+
+
 func _boss_tick() -> void:
 	if boss == null or in_room:
 		return
 	var p: Dictionary = sim.p
 	if boss.hp <= 0: # going up in a string of explosions
-		if boss.dead_t < 96:
+		if boss.dead_t < BOSS_END:
 			boss.dead_t += 1
-			if boss.dead_t % 6 == 0:
+			if boss.dead_t % 6 == 0 and boss.dead_t < 96:
 				var at := Vector2(boss.x + randf_range(-1.0, 1.0) * BOSS_R, boss.y + randf_range(-1.0, 1.0) * BOSS_R)
 				sim.events.append({"type": "bop", "x": at.x, "y": at.y})
+			if boss.dead_t == BOSS_END and not p.dead: # beaten: the act is won, as at a flag
+				p.won = true
 		return
 	sim.goal_x = 1e12 # no flag until the boss is beaten
 	if not boss.awake:
-		if p.x < boss.x0 - 4.0 * TILE:
+		if p.x < boss.x0 + TILE:
 			return
 		boss.awake = true
 		sfx.play("slam")
@@ -1031,7 +1070,6 @@ func _boss_tick() -> void:
 			sfx.play("badnik_destroyed")
 			_burst(p.x - push.x * Sim.R, p.y - push.y * Sim.R, 14, Color.WHITE, 8.0, 20, 6.0)
 			if boss.hp <= 0:
-				sim.goal_x = boss.goal
 				sfx.play("slam")
 				_confetti(boss.x, boss.y)
 				for i in 20: # it bursts open: funding for the taking

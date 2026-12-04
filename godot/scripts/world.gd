@@ -387,8 +387,8 @@ func _boss(b: Dictionary, cx: float, cy: float) -> void:
 		var font := ThemeDB.fallback_font
 		var by := view.y - (64.0 if view.y > view.x else 34.0)
 		var left: float = view.x / 2.0 - main.BOSS_HP * 17.0
-		draw_string_outline(font, Vector2(left, by - 8.0), "THE RED HAT", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 6, ink)
-		draw_string(font, Vector2(left, by - 8.0), "THE RED HAT", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.html("#ff2a6a"))
+		draw_string_outline(font, Vector2(left, by - 8.0), "THE RED HAT", HORIZONTAL_ALIGNMENT_LEFT, -1, 14 if view.y > view.x else 18, 6, ink)
+		draw_string(font, Vector2(left, by - 8.0), "THE RED HAT", HORIZONTAL_ALIGNMENT_LEFT, -1, 14 if view.y > view.x else 18, Color.html("#ff2a6a"))
 		for k in main.BOSS_HP:
 			draw_rect(Rect2(left + k * 34.0, by, 30, 14), ink)
 			draw_rect(Rect2(left + k * 34.0 + 3.0, by + 3.0, 24, 8), Color.html("#ff2a6a") if k < int(b.hp) else Color(1, 1, 1, 0.15))

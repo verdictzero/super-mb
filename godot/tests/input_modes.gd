@@ -247,7 +247,7 @@ func _initialize() -> void:
 	main.use_bot = false
 	var boss: Dictionary = main.boss
 	check("act 3 has a boss", boss != null and int(boss.hp) == main.BOSS_HP and main.BOSS_R > 2.0 * Sim.R)
-	main.sim.p.x = boss.x0
+	main.sim.p.x = boss.x0 + 64.0
 	main._boss_tick()
 	check("the flag does not count while the boss stands", boss.awake and main.sim.goal_x > 1e9)
 	for hit in main.BOSS_HP:
@@ -258,7 +258,18 @@ func _initialize() -> void:
 		main.sim.p.grounded = false
 		main.sim.p.rolling = true
 		main._boss_tick()
-	check("six hits beat it and open the flag", int(boss.hp) == 0 and is_equal_approx(main.sim.goal_x, float(boss.goal)) and main.drops.size() == 20 and not main.sim.p.dead)
+	check("six hits beat it", int(boss.hp) == 0 and main.drops.size() == 20 and not main.sim.p.dead and not main.sim.p.won)
+	for i in main.BOSS_END:
+		main._boss_tick()
+	check("beating the boss wins the act, as a flag would", main.sim.p.won)
+	var ar: Dictionary = main.level["arena"]
+	var flat := true
+	for x in range(int(ar.x0) + 16, int(ar.x1), 32):
+		flat = flat and main.sim.solid(x, int(ar.floor) + 8, "A") and not main.sim.solid(x, int(ar.floor) - 8, "A")
+	var flags := 0
+	for o in main.level["objects"]:
+		flags += int(o["type"] == "goal")
+	check("act 3 ends in a flat arena with no flag", flat and flags == 0 and ar.x1 - ar.x0 >= 28 * 32)
 	main.load_level(main.level_no)
 	main.phase = "play"
 	boss = main.boss

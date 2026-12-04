@@ -28,7 +28,7 @@ const COMMANDS := [
 	["hurt", "", "take a hit from an enemy"],
 	["pos", "", "player position, speed and state"],
 	["goto", "<x> [y]", "move the player (in tiles)"],
-	["goal", "", "move the player to just before the flag"],
+	["goal", "", "move the player to just before the flag (or the boss arena)"],
 	["check", "", "move to the next checkpoint"],
 	["speed", "<n>", "set ground speed (pixels a frame)"],
 	["rings", "", "list the giant rings left"],
@@ -249,7 +249,7 @@ func run(typed: String) -> void:
 			else:
 				_place(num, float(args[1]) if args.size() > 1 and String(args[1]).is_valid_float() else null)
 		"goal":
-			_place(sim.goal_x / 32.0 - 8.0)
+			_place((main.boss.x0 if main.boss != null else sim.goal_x) / 32.0 - 8.0)
 		"check":
 			var found := false
 			for o in sim.objs:
@@ -305,7 +305,7 @@ func run(typed: String) -> void:
 			if main.boss == null:
 				say("no boss here: bosses are in act 3 of each zone")
 			elif is_nan(num):
-				_place(main.boss.x0 / 32.0 - 2.0)
+				_place(main.boss.x0 / 32.0 + 1.5)
 				say("boss health %d of %d" % [main.boss.hp, main.BOSS_HP])
 			else:
 				main.boss.hp = clampi(int(num), 1, main.BOSS_HP)

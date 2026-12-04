@@ -256,17 +256,18 @@ func _draw() -> void:
 	# heading
 	draw_set_transform(Vector2(0, 18.0 if view.y > view.x else 0.0)) # clear of the tube's curved top edge when upright
 	draw_rect(Rect2(0, 0, view.x, 74), Color(0.03, 0.02, 0.1, 0.6))
-	_text("FUNDING ROUND", view.x / 2.0, 30, 30, Color.html("#ff2fb4"))
-	_text("COINS LEFT %d" % left, 16, 60, 20, Color.html("#ffd21e"), 0)
-	_text(main.money(got), view.x / 2.0, 62, 22, Color.WHITE)
-	_text("%d" % ((TIME - t + 59) / 60), view.x - 16, 60, 20, Color.html("#12b8ff"), 2)
+	var tall := view.y > view.x # smaller lettering on an upright screen
+	_text("FUNDING ROUND", view.x / 2.0, 30, 22 if tall else 30, Color.html("#ff2fb4"))
+	_text("COINS LEFT %d" % left, 16, 60, 15 if tall else 20, Color.html("#ffd21e"), 0)
+	_text(main.money(got), view.x / 2.0, 62, 16 if tall else 22, Color.WHITE)
+	_text("%d" % ((TIME - t + 59) / 60), view.x - 16, 60, 15 if tall else 20, Color.html("#12b8ff"), 2)
 	draw_set_transform(Vector2.ZERO)
 	if result != "":
 		draw_rect(Rect2(0, view.y * 0.36, view.x, 110), Color(0.03, 0.02, 0.1, 0.75))
 		var line: String = {"perfect": "FULLY FUNDED!", "tape": "RED TAPE!", "time": "ROUND CLOSED"}[result]
-		_text(line, view.x / 2.0, view.y * 0.36 + 50, 44, Color.html("#39ff5a") if result == "perfect" else Color.html("#ff2fb4"))
+		_text(line, view.x / 2.0, view.y * 0.36 + 50, 32 if view.y > view.x else 44, Color.html("#39ff5a") if result == "perfect" else Color.html("#ff2fb4"))
 		var sum: String = main.money(got) + ("  +  " + main.money(PERFECT) + " BONUS" if result == "perfect" else " RAISED")
-		_text(sum, view.x / 2.0, view.y * 0.36 + 92, 26, Color.WHITE)
+		_text(sum, view.x / 2.0, view.y * 0.36 + 92, 19 if view.y > view.x else 26, Color.WHITE)
 
 
 ## red tape: a red ball wound round with white tape
