@@ -259,6 +259,14 @@ by `scripts/debris-sprites.py` from the cut-out debris photographs of the GaiaSp
 (`assets/debris/mech_bits.png` there), shrunk and redrawn as outlined pixel sprites in
 `godot/assets/debris`. They tumble, bounce off the ground and blink out.
 
+**Robots.** `godot/assets/bots` (cut by `scripts/bot-sprites.py` from two sheets the project
+owner supplied) adds eleven robots as further looks for the two kinds of enemy: the walkers
+helmet, turtle, gunner, shell, tank, drill tank and the big mech, and the flyers dragonfly,
+bat-bot, claw-bot and saucer. They behave as walkers and flyers always have (the sim is
+untouched); which one an enemy is, is picked from where it stands. They come in over the zones:
+the first zone has only the old enemies, and each zone after adds two walkers and one flyer, the
+newest walker turning up most, until the mech arrives in the fifth.
+
 **Enemy gallery.** `/level gallery` (or `/gallery`) in the debug console loads an endless, dead
 flat run through the current zone with one of every enemy in turn, over and over. Nothing can
 hurt the player there and the clocks stand still; `/level <n>` leaves it. A new enemy is added to

@@ -55,7 +55,13 @@ var music: AudioStreamPlayer
 var music_track := ""
 # Optional sprite packs (godot/assets/sega and godot/assets/smw): when one is there, its sprites
 # replace the game's own art for those things. sega maps a sprite name to [x, y, w, h, texture].
-const PACKS := ["sega", "smw", "mgz", "blast", "debris"]
+const PACKS := ["sega", "smw", "mgz", "blast", "debris", "bots"]
+# The robots of the bots pack, as further looks for the two kinds of enemy (looks 0-2 of a walker
+# and 0-1 of a flyer are the older ones): [sprite, frames, frames of game time per frame, zoom].
+# They come in over the zones, in this order: two more walkers and one more flyer each zone.
+const WALK_BOTS := [["helmet", 4, 8, 2.0], ["turtle", 6, 6, 2.0], ["gunner", 4, 8, 2.0], ["shell", 4, 14, 2.0], ["tank", 2, 6, 2.0],
+	["drilltank", 2, 4, 2.0], ["mech", 4, 12, 1.5]]
+const FLY_BOTS := [["dragonfly", 4, 2, 2.0], ["batbot", 6, 5, 2.0], ["clawbot", 4, 6, 2.0], ["saucer", 4, 4, 2.0]]
 const SCRAPS := 64 # broken machine parts in the debris pack: scrap_0 .. scrap_63
 const BLAST_FRAMES := {"blast_m": 24, "blast_b": 24, "blast_h": 23, "blast_g": 21, "blast_G": 24, "blast_f": 24, "blast_fire": 12}
 const BLAST_GROUND := ["blast_h", "blast_g", "blast_G", "blast_fire"] # these stand on the ground; the rest are centred # explosion animations in the blast pack
@@ -72,7 +78,7 @@ const RAMPS := {
 	"used_block": ["ink", "brickD", "brick", "brickL"], "log": ["ink", "woodD", "wood", "woodL"],
 	"spikes": ["steelD", "steel", "steelL", "white"],
 }
-const KEEP := ["game_over", "time_over", "pts_", "blast_", "scrap_"]
+const KEEP := ["game_over", "time_over", "pts_", "blast_", "scrap_", "bot_"]
 const SPRITE_SLOTS := ["ink", "white", "goldD", "gold", "goldL", "redD", "red", "steelD", "steel", "steelL", "foeD", "foe", "foeL", "yellow", "orange", "heroD", "hero", "heroL"]
 # a run: every act has a clock and a funding goal, and the whole run is capped (RUN_CAP frames)
 const RUN_CAP := 600 * 60
@@ -133,8 +139,9 @@ var boss = null # {x, y, vx, vy, hp, flash, ang, x0, x1, home, goal, awake, dead
 var hat_tex: Texture2D
 # the enemy gallery (console: /level gallery): an endless flat run with every kind of enemy in
 # turn, where nothing can hurt the player. GALLERY lists them: object type, and which look.
-const GALLERY := [["walker", 0], ["walker", 1], ["walker", 2], ["flyer", 0], ["flyer", 1]]
-const GALLERY_GAP := 7 # tiles between one enemy and the next
+const GALLERY := [["walker", 0], ["walker", 1], ["walker", 2], ["flyer", 0], ["flyer", 1], ["walker", 3], ["walker", 4], ["flyer", 2],
+	["walker", 5], ["walker", 6], ["flyer", 3], ["walker", 7], ["walker", 8], ["flyer", 4], ["walker", 9], ["flyer", 5]]
+const GALLERY_GAP := 8 # tiles between one enemy and the next
 var gallery := false
 var god := false # debug console: nothing hurts or kills, short of falling off the level
 var rings: Array = [] # where this act's unused giant rings float (Vector2)
@@ -475,6 +482,20 @@ func load_level(n: int, as_gallery: bool = false) -> void:
 	room_ids = [int(names.get("hard", -1)), int(names.get("used", -1))]
 	if cave_tex == null and ResourceLoader.exists("res://assets/underground/cave.png"):
 		cave_tex = load("res://assets/underground/cave.png")
+	# which enemy each walker and flyer looks like: picked by where it stands, from those this zone
+	# has met so far (the sim never reads it)
+	var zone := level_no / 3
+	var walk_pool := mini(3 + WALK_BOTS.size(), 3 + zone * 2) if sega.has("bot_helmet_0") else 3
+	var fly_pool := mini(2 + FLY_BOTS.size(), 2 + zone) if sega.has("bot_dragonfly_0") else 2
+	for o in level["objects"]:
+		if not o.has("look") and o["type"] in ["walker", "flyer"]:
+			var tx := int(float(o["x"]) / TILE)
+			var ty := int(float(o["y"]) / TILE)
+			if o["type"] == "walker":
+				var pick := (tx * 7 + ty * 13) % (walk_pool + 2) # the zone's newest walker turns up three times as often
+				o["look"] = pick if pick < walk_pool else walk_pool - 1
+			else:
+				o["look"] = (tx * 5 + ty * 11) % fly_pool
 	sim = Sim.new()
 	sim.setup({"tiles": tiles, "names": names}, level)
 	boss = null

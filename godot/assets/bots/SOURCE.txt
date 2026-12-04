@@ -1,0 +1,6 @@
+Sprites supplied by the project owner, cut from two fan-ripped sheets by scripts/bot-sprites.py:
+
+  bot_*   robot enemies from Mega Man X3, ripped by Belial
+
+They are Capcom's copyrighted art, included here for personal use only. Delete this folder and
+the game uses its other enemies instead.

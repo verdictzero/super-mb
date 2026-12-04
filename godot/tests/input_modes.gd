@@ -368,6 +368,22 @@ func _initialize() -> void:
 	main._to_title()
 	main._start_run()
 	main.phase = "play"
+	# the robots of the bots pack
+	check("the bots pack is loaded", main.sega.has("bot_mech_3") and main.sega.has("bot_dragonfly_3"))
+	main.load_level(0)
+	var first_zone := 0
+	for o in main.sim.objs:
+		if o.type in ["walker", "flyer"]:
+			first_zone = maxi(first_zone, int(o.look))
+	main.load_level(19)
+	var late := {}
+	for o in main.sim.objs:
+		if o.type in ["walker", "flyer"]:
+			late["%s%d" % [o.type, int(o.look)]] = true
+	check("new robots come in over the zones", first_zone <= 2 and late.has("walker9") and late.has("flyer5") and late.size() >= 10)
+	main._to_title()
+	main._start_run()
+	main.phase = "play"
 	# run rules and the leaderboard
 	main.scores.persist = false
 	main.scores.reset()

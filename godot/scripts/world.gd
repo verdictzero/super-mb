@@ -51,6 +51,11 @@ func _sega(sprite: String, x: float, bottom: float, flip: bool = false, zoom: fl
 	return true
 
 
+## a robot from the bots pack: [sprite, frames, game frames per frame, zoom]; they face left as drawn
+func _bot(bot: Array, x: float, bottom: float, flip: bool) -> bool:
+	return _sega("bot_%s_%d" % [bot[0], (int(main.sim.frame) / int(bot[2])) % int(bot[1])], x, bottom, flip, float(bot[3]))
+
+
 func _named(tex: Texture2D, tile_name: String, pos: Vector2) -> void:
 	_tile(tex, int(main.names.get(tile_name, 0)), pos)
 
@@ -167,7 +172,9 @@ func _draw() -> void:
 			"walker":
 				var kind := int(o.get("look", int(o.y0 / TILE) % 3)) # which enemy this walker looks like, by the row it lives on
 				var left := float(o.get("vx", 0.0)) < 0.0
-				if kind == 1 and _sega("mantis_%d" % ((sim.frame >> 4) & 1), pos.x + TILE / 2.0, pos.y + TILE, not left):
+				if kind >= 3 and kind - 3 < main.WALK_BOTS.size() and _bot(main.WALK_BOTS[kind - 3], pos.x + TILE / 2.0, pos.y + TILE, not left):
+					pass
+				elif kind == 1 and _sega("mantis_%d" % ((sim.frame >> 4) & 1), pos.x + TILE / 2.0, pos.y + TILE, not left):
 					pass
 				elif kind == 2 and _sega("spiker", pos.x + TILE / 2.0, pos.y + TILE):
 					pass
@@ -175,7 +182,10 @@ func _draw() -> void:
 					_named(tex, "walker_%d" % ((sim.frame >> 3) & 1), pos)
 			"flyer":
 				var puff: int = [0, 1, 2, 3, 4, 4, 3, 2][(sim.frame >> 4) & 7] # the puffer swells and bristles in turn
-				if int(o.get("look", int(o.y0 / TILE) % 2)) == 0 and _sega("bubbles_%d" % puff, pos.x + TILE / 2.0, pos.y + TILE + 8.0 + (6.0 if puff == 4 else 0.0), p.x > o.x + TILE / 2.0):
+				var fly := int(o.get("look", int(o.y0 / TILE) % 2))
+				if fly >= 2 and fly - 2 < main.FLY_BOTS.size() and _bot(main.FLY_BOTS[fly - 2], pos.x + TILE / 2.0, pos.y + TILE + 8.0, p.x > o.x + TILE / 2.0):
+					pass
+				elif fly == 0 and _sega("bubbles_%d" % puff, pos.x + TILE / 2.0, pos.y + TILE + 8.0 + (6.0 if puff == 4 else 0.0), p.x > o.x + TILE / 2.0):
 					pass
 				elif not _sega("flyer_%d" % ((sim.frame >> 2) & 3), pos.x + TILE / 2.0, pos.y + TILE + 8.0, p.x > o.x + TILE / 2.0):
 					_named(tex, "flyer_%d" % ((sim.frame >> 2) & 1), pos)
