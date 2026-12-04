@@ -13,7 +13,9 @@ owner and packs them into godot/assets/blast/sprites.png + sprites.json:
 Every frame of the sheet's animation is kept, whole. All the frames of one animation are put on
 canvases of one size, lined up as they are on the sheet (a row that shares a bottom edge stands
 on one baseline; a row that shares a top edge, the smoke at the end, hangs from the height the
-row before reached), so an animation plays in place without jumping or changing scale.
+row before reached), so an animation plays in place without jumping or changing scale. The frames are then redrawn
+as sprites: a few flat colours (a fire ramp and a smoke ramp), stray pixels smoothed away, and
+a one-pixel dark outline.
 
   scripts/blast-sprites.py <metal-slug-explosions.png|webp>
 
@@ -71,6 +73,9 @@ SETS = {  # name: (region of the sheet, frames in the order they play: a blob nu
     'blast_f': ((0, 1205, 353, 1495), [9, 7, 3, 8, 0, 4, 1, 2, 6, 5, 10, 11, 30, 33, 31, 25, 26, 27, 28, 29, 24, 34, 35, 32]),
     'blast_fire': ((0, 1205, 353, 1495), [39, 40, 46, 41, 48, 47, 42, 37, 38, 43, 44, 45]),
 }
+INK = (20, 10, 46, 255)  # the game's outline colour
+PALETTE = [(255, 255, 236), (255, 238, 130), (255, 196, 48), (250, 136, 24), (214, 76, 18), (150, 38, 16), (88, 22, 16),   # fire, hot to cool
+           (176, 168, 160), (124, 116, 110), (80, 74, 72), (46, 42, 44)]                                                # smoke, light to dark
 PAD = 3  # look this far outside a blob's box for the wisps that belong to it
 
 
@@ -93,10 +98,11 @@ def clean(box, whole):
                 fp[x, y] = (0, 0, 0, 0)
             else:
                 fp[x, y] = (r, min(g, max(r, b)), b, 255)
-    gone = [(x, y) for y in range(h) for x in range(w) if fp[x, y][3] and sum(
-        1 for dx in (-1, 0, 1) for dy in (-1, 0, 1) if (dx or dy) and 0 <= x + dx < w and 0 <= y + dy < h and fp[x + dx, y + dy][3]) < 2]
-    for x, y in gone:
-        fp[x, y] = (0, 0, 0, 0)
+    for _ in range(2):
+      gone = [(x, y) for y in range(h) for x in range(w) if fp[x, y][3] and sum(
+          1 for dx in (-1, 0, 1) for dy in (-1, 0, 1) if (dx or dy) and 0 <= x + dx < w and 0 <= y + dy < h and fp[x + dx, y + dy][3]) < 3]
+      for x, y in gone:
+          fp[x, y] = (0, 0, 0, 0)
     # keep the blobs that reach into the frame's own box
     seen = [[False] * w for _ in range(h)]
     for y in range(h):
@@ -117,6 +123,24 @@ def clean(box, whole):
                 if not inside:
                     for bx, by in blob:
                         fp[bx, by] = (0, 0, 0, 0)
+    # sprite style: the blurred, compressed source is redrawn in a few flat colours (a fire ramp
+    # and a smoke ramp, each pixel taking the nearest), then pixels that stick out alone are
+    # smoothed to match their neighbours, which leaves clean flat shapes
+    for y in range(h):
+        for x in range(w):
+            if fp[x, y][3]:
+                r, g, b, _ = fp[x, y]
+                fp[x, y] = min(PALETTE, key=lambda c: (c[0] - r) ** 2 * 2 + (c[1] - g) ** 2 * 3 + (c[2] - b) ** 2) + (255,)
+    for _ in range(2):
+        swap = []
+        for y in range(h):
+            for x in range(w):
+                if fp[x, y][3]:
+                    near = [fp[x + dx, y + dy] for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)) if 0 <= x + dx < w and 0 <= y + dy < h and fp[x + dx, y + dy][3]]
+                    if len(near) >= 3 and fp[x, y] not in near:
+                        swap.append((x, y, max(set(near), key=near.count)))
+        for x, y, c in swap:
+            fp[x, y] = c
     bb = frame.getbbox() or (0, 0, 1, 1)
     return frame.crop(bb), (x0 + bb[0], y0 + bb[1], x0 + bb[2], y0 + bb[3])
 
@@ -152,8 +176,13 @@ for name, (region, order) in SETS.items():
     tall = max(v[1] for v in place.values()) - top
     wide = max(g[0].width for g in got)
     for i, (frame, _) in enumerate(got):
-        canvas = Image.new('RGBA', (wide, tall), (0, 0, 0, 0))
-        canvas.paste(frame, ((wide - frame.width) // 2, place[i][0] - top))
+        canvas = Image.new('RGBA', (wide + 2, tall + 2), (0, 0, 0, 0))
+        canvas.paste(frame, (1 + (wide - frame.width) // 2, 1 + place[i][0] - top))
+        cp = canvas.load()  # a one-pixel dark outline, like the rest of the game's sprites
+        edge = [(x, y) for y in range(tall + 2) for x in range(wide + 2) if not cp[x, y][3] and any(
+            0 <= x + dx < wide + 2 and 0 <= y + dy < tall + 2 and cp[x + dx, y + dy][3] for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))]
+        for x, y in edge:
+            cp[x, y] = INK
         cut['%s_%d' % (name, i)] = canvas
     print(name, len(got), 'frames', (wide, tall))
 W = 1024

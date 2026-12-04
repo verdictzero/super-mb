@@ -220,8 +220,8 @@ The web demo has the coins and funding counters but not these run rules.
   burst of fire, and it burns once it is down to two hits; it breaks up under big explosions and
   columns of fire from the floor, and blows apart in one huge explosion with more columns either
   side, leaving flames burning on the arena floor. The cutter keeps every frame, whole, puts all the frames of
-  one explosion on canvases of one size lined up as on the sheet, and removes the green screen
-  and any green tint left on the edges.
+  one explosion on canvases of one size lined up as on the sheet, removes the green screen
+  and any green tint, and redraws them as sprites: eleven flat colours and a dark outline.
 - **Scenery on solid ground.** When a level loads, set pieces that stand on the ground (wheels,
   arches, machinery, towers) are dropped unless there is ground under the whole of their base;
   trees only need it under the trunk (`_ground_props` in `main.gd`).
