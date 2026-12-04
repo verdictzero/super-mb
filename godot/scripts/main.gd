@@ -41,6 +41,20 @@ var phase_t := 0
 var score := 0
 var funding := 0 # coins banked from the acts already finished; this act's are in sim.p.gems
 var fund_hud: Control
+# optional sprite pack (godot/assets/sega): when it is there, its enemies, springs, spikes,
+# explosion, sparkle and lettering replace the game's own art for those things
+var sega_tex: Texture2D
+# music (godot/assets/music): two tracks per zone for acts 1 and 2, a boss track for each act 3
+const MUSIC := {
+	"meadow": ["meadow_1", "meadow_2"], "cavern": ["chem_plant_2", "speedway_2"], "dusk": ["speedway_1", "speedway_2"],
+	"factory": ["chem_plant_1", "chem_plant_2"], "frost": ["meadow_3", "meadow_4"], "sky": ["meadow_4", "speedway_1"],
+	"ruins": ["meadow_3", "chem_plant_1"],
+}
+const BOSS_MUSIC := ["boss_1", "boss_2", "boss_3"]
+const TITLE_MUSIC := "meadow_1"
+var music: AudioStreamPlayer
+var music_track := ""
+var sega := {}
 # a run: every act has a clock and a funding goal, and the whole run is capped (RUN_CAP frames)
 const RUN_CAP := 600 * 60
 var run_time := 0          # frames played this run, across acts
@@ -103,8 +117,15 @@ func _ready() -> void:
 	_apply_layout()
 	get_viewport().size_changed.connect(_apply_layout)
 	scores.load_file()
+	music = AudioStreamPlayer.new()
+	music.volume_db = -7.0
+	add_child(music)
+	if ResourceLoader.exists("res://assets/sega/sprites.png") and FileAccess.file_exists("res://assets/sega/sprites.json"):
+		sega_tex = load("res://assets/sega/sprites.png")
+		sega = read_json("res://assets/sega/sprites.json")
 	load_level(0)
 	phase = "title" # the title screen; it comes back after every run
+	play_music(TITLE_MUSIC)
 
 
 func _build_nodes() -> void:
@@ -142,7 +163,7 @@ func _build_nodes() -> void:
 	root.add_child(fund_hud)
 	board_view = Node2D.new()
 	board_view.set_script(load("res://scripts/board_view.gd"))
-	board_view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	board_view.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	board_view.main = self
 	root.add_child(board_view)
 
@@ -431,6 +452,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_cycle_rotation()
 		KEY_V:
 			sfx.muted = not sfx.muted
+			music.stream_paused = sfx.muted
 		KEY_M:
 			mask_type = (mask_type + 1) % 3
 
@@ -603,6 +625,36 @@ func showing_board() -> bool:
 	return phase == "title" and phase_t % 1080 >= 600
 
 
+## a particle drawn from the sprite pack: "boom" and "spark" play their frames once, "pts" drifts up
+func _sprite_part(kind: String, x: float, y: float, life: float, vy: float) -> void:
+	parts.append({"x": x, "y": y, "vx": 0.0, "vy": vy, "g": 0.0, "life": life, "max_life": life, "sprite": kind, "size": 0.0, "color": Color.WHITE})
+
+
+## Loop a track by name; asking for the one already playing leaves it running.
+func play_music(track: String) -> void:
+	if track == music_track:
+		return
+	music_track = track
+	var path := "res://assets/music/%s.mp3" % track
+	if not ResourceLoader.exists(path):
+		music.stop()
+		return
+	var stream: AudioStreamMP3 = load(path)
+	stream.loop = true
+	music.stream = stream
+	music.play()
+	music.stream_paused = sfx.muted
+
+
+## the track for the level that is loaded
+func level_music() -> String:
+	var tracks: Array = MUSIC.get(String(level.get("theme", "")), MUSIC["meadow"])
+	var act := int(level.get("act", 1))
+	if act >= 3:
+		return BOSS_MUSIC[(level_no / 3) % BOSS_MUSIC.size()]
+	return tracks[(act - 1) % tracks.size()]
+
+
 func _start_run() -> void:
 	if level_no != 0 or sim.frame > 0:
 		load_level(0)
@@ -644,6 +696,7 @@ func _to_title() -> void:
 	new_rank = -1
 	phase = "title"
 	phase_t = 0
+	play_music(TITLE_MUSIC)
 
 
 func _run_end_tick() -> void:
@@ -690,6 +743,7 @@ func _run_end_tick() -> void:
 
 func _start_act() -> void:
 	phase = "intro"
+	play_music(level_music())
 	skip = false
 	phase_t = 0
 	score = 0
@@ -750,9 +804,16 @@ func _effects() -> void:
 				_burst(e.x, e.y, 10, Color.html(col["yellow"]), 8.0, 16)
 			"bop":
 				morph.vel -= 0.1
-				_burst(e.x, e.y, 10, Color.html(col["foeL"]), 6.0, 22, 5.0)
+				if sega.is_empty():
+					_burst(e.x, e.y, 10, Color.html(col["foeL"]), 6.0, 22, 5.0)
+				else: # explosion, with the points floating up out of it
+					_sprite_part("boom", e.x, e.y, 20.0, 0.0)
+					_sprite_part("pts", e.x, e.y - 20.0, 44.0, -1.6)
 			"gem":
-				_burst(e.x, e.y, 6, Color.html(col["gemL"]), 4.4, 18)
+				if sega.is_empty():
+					_burst(e.x, e.y, 6, Color.html(col["gemL"]), 4.4, 18)
+				else:
+					_sprite_part("spark", e.x, e.y, 16.0, 0.0)
 			"brick":
 				_burst(e.x, e.y, 8, Color.html(col["brick"]), 8.0, 40, 6.0, true, 0.7)
 			"bonus":
@@ -821,6 +882,8 @@ func _debug_shot() -> void:
 			use_bot = true
 		if _shot_args.has("nocrt"):
 			_set_crt(false)
+		if _shot_args.has("look"): # --look=x,y: hold the camera on a spot (pixels)
+			world.look = Vector2(float(_shot_args["look"].split(",")[0]), float(_shot_args["look"].split(",")[1]))
 		if _shot_args.has("end"): # --end=<funding>: jump to the end-of-run screens
 			funding = int(_shot_args["end"])
 			run_time = 7 * 3600 + 1234

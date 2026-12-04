@@ -1,0 +1,10 @@
+Sprites supplied by the project owner, cut from three fan-ripped sheets by scripts/sega-sprites.py:
+
+  walker_*, flyer_*                 Sonic Advance 3 enemies (Route 99), ripped by SkyLights
+  spikes, spring_*, boom_*,         Sonic the Hedgehog 3 common objects
+  pts_100, game_over, time_over
+  spark_*                           Sonic the Hedgehog 3 rings sheet
+
+They are Sega's copyrighted art (credit: Sonic Team and SEGA), included here for personal use
+only. They are not used in the web demo. Delete this folder before distributing builds publicly:
+the game then falls back to its own art for all of these.

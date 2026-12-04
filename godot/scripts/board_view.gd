@@ -39,8 +39,14 @@ func _draw() -> void:
 	match main.phase:
 		"over":
 			var y0 := view.y * (0.3 if tall else 0.26)
-			_text("ROUND OVER", cx, y0, 54 if view.x > 640 else 46, PINK)
-			_text(main.over_reason, cx, y0 + 52, 28, Color.WHITE)
+			var art: String = "time_over" if main.over_reason == "OUT OF TIME" else "game_over"
+			if main.sega.has(art): # the pack's lettering, three times its size
+				var r: Array = main.sega[art]
+				draw_texture_rect_region(main.sega_tex, Rect2(roundf(cx - r[2] * 1.5), y0 - 46.0, r[2] * 3.0, r[3] * 3.0), Rect2(r[0], r[1], r[2], r[3]))
+			else:
+				_text("ROUND OVER", cx, y0, 54 if view.x > 640 else 46, PINK)
+			if not (art == "time_over" and main.sega.has(art)): # the lettering already says it
+				_text(main.over_reason, cx, y0 + 52, 28, Color.WHITE)
 			_text("TOTAL FUNDING", cx, y0 + 130, 26, GREEN)
 			_text(main.money(main.final_funding), cx, y0 + 182, 52, Color.WHITE)
 			_text("TIME  " + clock_text(main.final_frames), cx, y0 + 230, 26, YELLOW)

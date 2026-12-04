@@ -1,0 +1,3 @@
+Music supplied by the project owner (their own tracks). Which track plays where is the MUSIC
+table in godot/scripts/main.gd: acts 1 and 2 use the zone's two tracks, every act 3 uses a boss
+track, and the title screen and leaderboard use TITLE_MUSIC. Not used in the web demo.

@@ -170,6 +170,19 @@ A run is an arcade session, not an endless loop:
 
 The web demo has the coins and funding counters but not these run rules.
 
+### Owner-supplied sprites and music (Godot port)
+
+- **Sprite pack** (`godot/assets/sega/`): two enemies (a walking ladybird and a flying hover-bot),
+  springs, spikes, an explosion and a floating "100" when an enemy is destroyed, a sparkle when a
+  coin is picked up, and GAME OVER / TIME OVER lettering on the end-of-run screen. They are cut
+  from three sprite sheets by `scripts/sega-sprites.py` and are Sega's art, for personal use only
+  (`SOURCE.txt` in that folder). Delete the folder and the game uses its own art for all of them.
+- **Music** (`godot/assets/music/`): the owner's own tracks. Acts 1 and 2 play the zone's two
+  tracks, every act 3 plays a boss track, and the title screen and leaderboard have a title
+  theme; the `MUSIC` table in `godot/scripts/main.gd` says which goes where. V mutes everything.
+
+Neither is in the web demo.
+
 ## Player
 
 The player is a photo head riding upright inside a clear rolling sphere, a little under two tiles

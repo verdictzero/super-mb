@@ -127,6 +127,7 @@ func _initialize() -> void:
 	check("the act's funding carries into the total", main.funding == bank + g7 and int(main.sim.p.gems) == 0)
 	main.load_level(main.level_no)
 	check("restarting an unfinished act banks nothing", main.funding == bank + g7)
+	check("each act plays its music", main.music.playing and main.music_track == main.level_music() and main.music_track != "")
 	check("levels come as three acts of one zone", int(main.level.get("act", 0)) == 3 or int(main.level.get("act", 0)) == 1 + (lv2 + 1) % 3)
 	# run rules and the leaderboard
 	main.scores.persist = false
@@ -160,6 +161,7 @@ func _initialize() -> void:
 	main.phase_t = 16 * 60
 	await frames(2)
 	check("the board returns to the title with the run cleared", main.phase == "title" and main.funding == 0 and main.level_no == 0)
+	check("the title has its own music", main.music_track == main.TITLE_MUSIC)
 	joy_button(JOY_BUTTON_A, true)
 	joy_button(JOY_BUTTON_A, false)
 	await frames(2)

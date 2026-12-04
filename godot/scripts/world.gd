@@ -9,6 +9,7 @@ const COLUMNS := 32
 var main: Node               # the Main node: holds sim, level, textures and tables
 var view := Vector2(800, 450)
 var cam := Vector2.ZERO
+var look = null # debugging: a fixed camera position
 
 
 func _process(_delta: float) -> void:
@@ -18,10 +19,28 @@ func _process(_delta: float) -> void:
 func _tile(tex: Texture2D, id: int, pos: Vector2) -> void:
 	if id == 0:
 		return
+	if id == int(main.names.get("spikes", -1)) and _sega("spikes", pos.x + TILE / 2.0, pos.y + TILE, false, 1.0):
+		return
 	var frames = main.tiles[id].get("frames")
 	if frames != null:
 		id += main.anim_tick % int(frames)
 	draw_texture_rect_region(tex, Rect2(pos, Vector2(TILE, TILE)), Rect2(((id - 1) % COLUMNS) * TILE, ((id - 1) / COLUMNS) * TILE, TILE, TILE))
+
+
+## A sprite from the optional pack, drawn at twice its size (its pixels then match the tile
+## art's), centred on x with its bottom edge on y. Returns false when the pack is not there.
+func _sega(sprite: String, x: float, bottom: float, flip: bool = false, zoom: float = 2.0, lift: float = 0.0) -> bool:
+	var r = main.sega.get(sprite)
+	if r == null:
+		return false
+	var w := float(r[2]) * zoom
+	var h := float(r[3]) * zoom
+	var dest := Rect2(roundf(x - w / 2.0), roundf(bottom - h - lift), w, h)
+	if flip:
+		dest.position.x += w
+		dest.size.x = -w
+	draw_texture_rect_region(main.sega_tex, dest, Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3])))
+	return true
 
 
 func _named(tex: Texture2D, tile_name: String, pos: Vector2) -> void:
@@ -39,6 +58,8 @@ func _draw() -> void:
 	var lh := int(level["height"])
 	cam.x += (clampf(p.x - view.x * 0.42, 0.0, maxf(0.0, lw * TILE - view.x)) - cam.x) * 0.2
 	cam.y += (clampf(p.y - view.y * 0.58, 0.0, maxf(0.0, lh * TILE - view.y)) - cam.y) * 0.22
+	if look != null:
+		cam = look
 	var cx := roundf(cam.x)
 	var cy := roundf(cam.y)
 	var t: int = main.clock
@@ -110,13 +131,19 @@ func _draw() -> void:
 			"gem":
 				_named(tex, "coin_%d" % main.coin_frame(o.x / TILE), pos) # spinning, each a little behind its neighbour
 			"spring":
-				_named(tex, "spring_hi" if float(o.get("power", 0)) > 10.0 else "spring", pos)
+				var hi := float(o.get("power", 0)) > 10.0
+				if _sega("spring_coil", pos.x + TILE / 2.0, pos.y + TILE):
+					_sega("spring_cap_hi" if hi else "spring_cap", pos.x + TILE / 2.0, pos.y + TILE, false, 2.0, 16.0)
+				else:
+					_named(tex, "spring_hi" if hi else "spring", pos)
 			"booster":
 				_named(tex, "booster_l" if float(o.get("dir", 1)) < 0 else "booster_r", pos)
 			"walker":
-				_named(tex, "walker_%d" % ((sim.frame >> 3) & 1), pos)
+				if not _sega("walker_%d" % ((sim.frame >> 3) & 3), pos.x + TILE / 2.0, pos.y + TILE, float(o.get("vx", 0.0)) < 0.0):
+					_named(tex, "walker_%d" % ((sim.frame >> 3) & 1), pos)
 			"flyer":
-				_named(tex, "flyer_%d" % ((sim.frame >> 2) & 1), pos)
+				if not _sega("flyer_%d" % ((sim.frame >> 2) & 3), pos.x + TILE / 2.0, pos.y + TILE + 8.0, p.x > o.x + TILE / 2.0):
+					_named(tex, "flyer_%d" % ((sim.frame >> 2) & 1), pos)
 			"checkpoint":
 				_named(tex, "check_on" if o.on else "check_off", pos)
 			"vent":
@@ -136,7 +163,17 @@ func _draw() -> void:
 	# particles
 	for q in main.parts:
 		var a := minf(1.0, (q.life / q.max_life) * 1.6)
-		if q.get("gem", false):
+		if q.has("sprite"):
+			var done: float = 1.0 - q.life / q.max_life
+			match q.sprite:
+				"boom":
+					var bf := mini(4, int(done * 5.0))
+					_sega("boom_%d" % bf, q.x - cx, q.y - cy + float(main.sega["boom_%d" % bf][3]))
+				"spark":
+					_sega("spark_%d" % mini(3, int(done * 4.0)), q.x - cx, q.y - cy + 16.0)
+				"pts":
+					_sega("pts_100", q.x - cx, q.y - cy)
+		elif q.get("gem", false):
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			_named(tex, "coin_%d" % main.coin_frame(0.0, 2.0), Vector2(roundf(q.x) - cx - TILE / 2.0, roundf(q.y) - cy - TILE / 2.0))
 		else:
