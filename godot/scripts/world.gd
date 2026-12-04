@@ -172,11 +172,13 @@ func _draw() -> void:
 			"walker":
 				var kind := int(o.get("look", int(o.y0 / TILE) % 3)) # which enemy this walker looks like, by the row it lives on
 				var left := float(o.get("vx", 0.0)) < 0.0
-				if kind >= 3 and kind - 3 < main.WALK_BOTS.size() and _bot(main.WALK_BOTS[kind - 3], pos.x + TILE / 2.0, pos.y + TILE, not left):
+				if kind == main.MECH_LOOK and o.has("ft") and _sega("bot_mech_%d" % ((2 + ((sim.frame >> 2) & 1)) if o.get("aim", false) else ((sim.frame >> 5) & 1)), pos.x + TILE / 2.0, pos.y + TILE, not left, 1.5):
+					pass # standing guard: arm down, or out to fire
+				elif kind >= 3 and kind - 3 < main.WALK_BOTS.size() and _bot(main.WALK_BOTS[kind - 3], pos.x + TILE / 2.0, pos.y + TILE, not left):
 					pass
 				elif kind == 1 and _sega("mantis_%d" % ((2 + ((sim.frame >> 2) & 1)) if o.get("hop", false) else (1 if int(o.get("mt", 0)) > main.MANTIS_WAIT - 10 else 0)), pos.x + TILE / 2.0, pos.y + TILE, not left):
 					pass
-				elif kind == 2 and _sega("spiker", pos.x + TILE / 2.0, pos.y + TILE):
+				elif kind == 2 and _sega("spiker", pos.x + TILE / 2.0, pos.y + TILE, not left):
 					pass
 				elif not _sega("walker_%d" % ((sim.frame >> 3) & 3), pos.x + TILE / 2.0, pos.y + TILE, left):
 					_named(tex, "walker_%d" % ((sim.frame >> 3) & 1), pos)
@@ -263,6 +265,12 @@ func _draw() -> void:
 			draw_rect(Rect2(roundf(q.x - q.size / 2.0) - cx, roundf(q.y - q.size / 2.0) - cy, q.size, q.size), c)
 
 
+	for q in main.shots: # a mech's plasma: a bright ball with a flickering halo
+		var at := Vector2(roundf(q.x - cx), roundf(q.y - cy))
+		draw_circle(at, 11.0, Color(0.08, 0.04, 0.18))
+		draw_circle(at, 9.0, Color.html("#2a8cff") if (int(q.life) / 3) % 2 == 0 else Color.html("#ff4fd8"))
+		draw_circle(at, 5.5, Color.html("#9ff4ff"))
+		draw_circle(at + Vector2(-1.5, -1.5), 2.5, Color.WHITE)
 	for q in main.drops: # coins knocked out of the player; they blink before they go
 		if q.life > 70 or (int(q.life) / 3) % 2 == 0:
 			var did := int(main.names.get("coin_%d" % main.coin_frame(q.life * 0.1, 3.0), 0))

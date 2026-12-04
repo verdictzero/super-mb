@@ -404,6 +404,35 @@ func _initialize() -> void:
 	main._to_title()
 	main._start_run()
 	main.phase = "play"
+	# the mech stands and shoots
+	main.console.run("level gallery")
+	var mech = null
+	for o in main.sim.objs:
+		if mech == null and o.type == "walker" and int(o.look) == main.MECH_LOOK:
+			mech = o
+	main.sim.p.x = mech.x - 260.0
+	main.shots.clear()
+	await frames(3)
+	var stood: float = mech.x
+	var shot_left := false
+	for step in (main.MECH_CYCLE + 20) / 4:
+		await frames(4)
+		if main.shots.size() >= 1 and float(main.shots[0].vx) < 0.0:
+			shot_left = true
+	check("the mech stands still, faces the player and shoots", mech.x == stood and float(mech.vx) < 0.0 and shot_left)
+	main.sim.p.x = mech.x + 260.0
+	await frames(main.MECH_CYCLE)
+	check("it turns to face the player the other way", float(mech.vx) > 0.0)
+	main.god = false
+	main.invuln = 0
+	main.sim.p.gems = 5
+	main.shots = [{"x": main.sim.p.x - 30.0, "y": main.sim.p.y, "vx": 5.0, "life": 100}]
+	await frames(12)
+	check("a shot hits like an enemy", int(main.sim.p.gems) == 0 and main.invuln > 0)
+	main.console.run("level 0")
+	main._to_title()
+	main._start_run()
+	main.phase = "play"
 	# run rules and the leaderboard
 	main.scores.persist = false
 	main.scores.reset()

@@ -271,6 +271,11 @@ newest walker turning up most, until the mech arrives in the fifth.
 on (turning round when there is none ahead), and sits again (`_mantis_tick` in `main.gd`, over
 the sim's walker; the bot's runs keep the plain walker).
 
+**Mech.** The big mech does not walk either. It stands where it is, turns to face the player,
+and when the player is within fifteen tiles puts its arm out and fires a slow ball of plasma along
+the ground about every two seconds (`_mech_tick`). A shot hits like an enemy and dies on walls.
+Every walker's sprite is mirrored to the way it faces.
+
 **Enemy gallery.** `/level gallery` (or `/gallery`) in the debug console loads an endless, dead
 flat run through the current zone with one of every enemy in turn, over and over. Nothing can
 hurt the player there and the clocks stand still; `/level <n>` leaves it. A new enemy is added to

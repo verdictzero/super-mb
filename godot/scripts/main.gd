@@ -143,6 +143,13 @@ const GALLERY := [["walker", 0], ["walker", 1], ["walker", 2], ["flyer", 0], ["f
 	["walker", 5], ["walker", 6], ["flyer", 3], ["walker", 7], ["walker", 8], ["flyer", 4], ["walker", 9], ["flyer", 5]]
 const GALLERY_GAP := 8 # tiles between one enemy and the next
 var gallery := false
+# the mech (walker look 9) stands where it is, faces the player, and shoots
+const MECH_LOOK := 9
+const MECH_CYCLE := 130 # frames from one shot to the next
+const MECH_AIM := 26 # of those, the frames it has its arm out: it fires halfway through
+const MECH_SEES := 15 # tiles
+const SHOT_SPEED := 5.0
+var shots: Array = [] # its shots: {x, y, vx, life}
 # the mantis (walker look 1) does not walk: it sits still, springs to a new spot, and sits again
 const MANTIS_WAIT := 80 # frames it sits
 const MANTIS_HOP := 30 # frames in the air
@@ -464,6 +471,7 @@ func load_level(n: int, as_gallery: bool = false) -> void:
 	in_room = false
 	outer = {}
 	drops.clear()
+	shots.clear()
 	invuln = 0
 	check_at.clear()
 	# giant rings: one by the highest coin in each of three stretches of a full act (one in a short level)
@@ -751,6 +759,7 @@ func _physics_process(_delta: float) -> void:
 			return
 		sim.step(k[0], k[1], k[2], k[3])
 		_mantis_tick()
+		_mech_tick()
 		if gallery:
 			_gallery_tick()
 		_boss_tick()
@@ -1098,6 +1107,8 @@ func _gallery_tick() -> void:
 		q.x -= back
 	for d in drops:
 		d.x -= back
+	for shot in shots:
+		shot.x -= back
 	for t in player_view.trail:
 		if t is Dictionary and t.has("x"):
 			t.x -= back
@@ -1107,6 +1118,51 @@ func _gallery_tick() -> void:
 		if not o.alive:
 			o.alive = true
 			o.x = float(o.get("x0", o.x))
+
+
+## Mechs stand their ground, turn to face the player, and when the player is in sight put the arm
+## out and fire a slow ball of plasma along the ground. A shot hits like an enemy; it dies on
+## walls. Like the mantis, this is for a person's runs only.
+func _mech_tick() -> void:
+	var p: Dictionary = sim.p
+	var half := TILE / 2.0
+	for o in sim.objs:
+		if not o.alive or o.type != "walker" or int(o.get("look", -1)) != MECH_LOOK or absf(o.x - p.x) > 1200.0:
+			continue
+		if not o.has("hx"):
+			o["hx"] = o.x
+			o["ft"] = (int(o.x / TILE) * 29) % (MECH_CYCLE - MECH_AIM)
+		o.x = o.hx
+		var face := -1.0 if p.x < o.x + half else 1.0
+		if int(o.ft) < MECH_CYCLE - MECH_AIM: # it does not turn with its arm out
+			o["face"] = face
+		o.vx = float(o.face) * absf(o.vx)
+		var sees: bool = absf(p.x - o.x) < MECH_SEES * TILE and absf(p.y - o.y) < 5.0 * TILE and not p.dead and not p.won
+		if sees or int(o.ft) >= MECH_CYCLE - MECH_AIM:
+			o.ft += 1
+		o["aim"] = int(o.ft) >= MECH_CYCLE - MECH_AIM
+		if int(o.ft) == MECH_CYCLE - MECH_AIM / 2:
+			var muzzle := Vector2(o.x + half + float(o.face) * 50.0, o.y + TILE - 27.0)
+			shots.append({"x": muzzle.x, "y": muzzle.y, "vx": float(o.face) * SHOT_SPEED, "life": 150})
+			_burst(muzzle.x, muzzle.y, 6, Color.html("#9ff4ff"), 4.0, 10, 3.0)
+			sfx.play("fireball", 1.2)
+		if int(o.ft) >= MECH_CYCLE:
+			o.ft = 0
+	for i in range(shots.size() - 1, -1, -1):
+		var q: Dictionary = shots[i]
+		q.x += q.vx
+		q.life -= 1
+		var gone: bool = q.life <= 0
+		if sim.solid(int(q.x), int(q.y), "A"):
+			gone = true
+			_burst(q.x, q.y, 6, Color.html("#9ff4ff"), 4.0, 12, 3.0)
+		elif Vector2(q.x, q.y).distance_to(Vector2(p.x, p.y)) < Sim.R + 8.0 and not p.dead and not p.won:
+			gone = true
+			_burst(q.x, q.y, 8, Color.WHITE, 5.0, 12, 4.0)
+			if invuln == 0:
+				sim._die("enemy")
+		if gone:
+			shots.remove_at(i)
 
 
 ## Mantises sit, spring MANTIS_REACH tiles to where there is ground to land on (turning round when
