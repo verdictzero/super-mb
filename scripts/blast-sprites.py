@@ -2,9 +2,18 @@
 """Cuts three explosion animations out of a Metal Slug explosion sheet supplied by the project
 owner and packs them into godot/assets/blast/sprites.png + sprites.json:
 
-  blast_m_0..10   "normal explosion (medium)"   enemies, hits on the boss
-  blast_b_0..10   "normal explosion (big)"      the boss breaking up
-  blast_h_0..15   "huge explosion"              the boss blowing apart
+  blast_m_*    "normal explosion (medium)"   enemies destroyed in the air
+  blast_b_*    "normal explosion (big)"      the boss breaking up
+  blast_h_*    "huge explosion"              the boss blowing apart
+  blast_g_*    "grenade explosion (normal)"  enemies destroyed on the ground
+  blast_G_*    "grenade explosion (big)"     columns of fire from the floor as the boss dies
+  blast_f_*    "fire bomb explosion (big)"   hits on the boss
+  blast_fire_* "fire effect"                 flames that burn on (looped)
+
+Every frame of the sheet's animation is kept, whole. All the frames of one animation are put on
+canvases of one size, lined up as they are on the sheet (a row that shares a bottom edge stands
+on one baseline; a row that shares a top edge, the smoke at the end, hangs from the height the
+row before reached), so an animation plays in place without jumping or changing scale.
 
   scripts/blast-sprites.py <metal-slug-explosions.png|webp>
 
@@ -52,25 +61,102 @@ def find(x0, y0, x1, y1, gap=1, least=10):
     return boxes
 
 
-SETS = {  # name: (region of the sheet, blobs in the order they play)
-    'blast_m': ((0, 50, 353, 330), [11, 9, 7, 2, 0, 21, 18, 20, 17, 13, 15]),
-    'blast_b': ((0, 50, 353, 330), [32, 30, 28, 38, 36, 33, 45, 47, 41, 43, 48]),
-    'blast_h': ((0, 1500, 353, 1800), [5, 4, 3, 0, 1, 2, 10, 9, 8, 7, 14, 13, 12, 20, 18, 17]),
+SETS = {  # name: (region of the sheet, frames in the order they play: a blob number, or a box given outright)
+    'blast_m': ((0, 50, 353, 330), [11, 10, 9, 8, 7, 6, 2, 3, 0, 1, 21, 22, 18, 19, 20, 16, 17, 12, 13, 14, 15, 23, 24, 25]),
+    'blast_b': ((0, 50, 353, 330), [32, 31, 30, 29, 28, 39, 38, 37, 36, 35, 33, 34, 45, 46, 47, 40, 41, 42, 43, 44, 48, 49, 50, 51]),
+    'blast_h': ((0, 1500, 353, 1800), [5, 4, 3, 0, 1, 2, 10, 9, 8, 7, 6, 14, 15, 13, 12, 11, 20, 19, 18, 16, 17, 21, 22]),
+    'blast_g': ((0, 335, 353, 500), [8, 7, 6, 5, 4, 3, 2, (254, 346, 284, 405), (284, 346, 314, 405), 0, (3, 410, 33, 471), (33, 410, 62, 471),
+                                    (62, 410, 92, 471), 17, 11, 12, 13, 14, 9, 10, 15]),
+    'blast_G': ((0, 530, 353, 815), [7, 6, 5, 0, 1, 2, 3, 4, 15, 14, 13, 11, 12, 8, 9, 10, 18, 19, 20, 21, 22, 16, 23, 17]),
+    'blast_f': ((0, 1205, 353, 1495), [9, 7, 3, 8, 0, 4, 1, 2, 6, 5, 10, 11, 30, 33, 31, 25, 26, 27, 28, 29, 24, 34, 35, 32]),
+    'blast_fire': ((0, 1205, 353, 1495), [39, 40, 46, 41, 48, 47, 42, 37, 38, 43, 44, 45]),
 }
+PAD = 3  # look this far outside a blob's box for the wisps that belong to it
+
+
+def clean(box, whole):
+    """Cut a frame out with a margin, take the green screen out properly (drop every pixel that
+    leans green, cap what green is left at the stronger of red and blue so no edge keeps a tint,
+    remove lone specks), and keep only what joins up with the frame itself, not a neighbour.
+    Returns the image and its box on the sheet."""
+    x0, y0 = max(0, box[0] - PAD), max(0, box[1] - PAD)
+    x1, y1 = min(im.width, box[2] + PAD), min(im.height, box[3] + PAD)
+    if whole:
+        x0, y0, x1, y1 = box
+    frame = im.crop((x0, y0, x1, y1)).convert('RGBA')
+    fp = frame.load()
+    w, h = frame.size
+    for y in range(h):
+        for x in range(w):
+            r, g, b, _ = fp[x, y]
+            if (green((r, g, b)) or g > max(r, b) + 8) and r < 190:  # bright flame cores can read a shade green: keep those
+                fp[x, y] = (0, 0, 0, 0)
+            else:
+                fp[x, y] = (r, min(g, max(r, b)), b, 255)
+    gone = [(x, y) for y in range(h) for x in range(w) if fp[x, y][3] and sum(
+        1 for dx in (-1, 0, 1) for dy in (-1, 0, 1) if (dx or dy) and 0 <= x + dx < w and 0 <= y + dy < h and fp[x + dx, y + dy][3]) < 2]
+    for x, y in gone:
+        fp[x, y] = (0, 0, 0, 0)
+    # keep the blobs that reach into the frame's own box
+    seen = [[False] * w for _ in range(h)]
+    for y in range(h):
+        for x in range(w):
+            if fp[x, y][3] and not seen[y][x]:
+                st, blob, inside = [(x, y)], [], False
+                seen[y][x] = True
+                while st:
+                    cx, cy = st.pop()
+                    blob.append((cx, cy))
+                    inside = inside or (box[0] <= cx + x0 < box[2] and box[1] <= cy + y0 < box[3])
+                    for dy in (-2, -1, 0, 1, 2):
+                        for dx in (-2, -1, 0, 1, 2):
+                            nx, ny = cx + dx, cy + dy
+                            if 0 <= nx < w and 0 <= ny < h and fp[nx, ny][3] and not seen[ny][nx]:
+                                seen[ny][nx] = True
+                                st.append((nx, ny))
+                if not inside:
+                    for bx, by in blob:
+                        fp[bx, by] = (0, 0, 0, 0)
+    bb = frame.getbbox() or (0, 0, 1, 1)
+    return frame.crop(bb), (x0 + bb[0], y0 + bb[1], x0 + bb[2], y0 + bb[3])
+
+
 cut = {}
 found = {}
 for name, (region, order) in SETS.items():
     if region not in found:
         found[region] = find(*region)
-    for i, n in enumerate(order):
-        frame = im.crop(found[region][n]).convert('RGBA')
-        fp = frame.load()
-        for y in range(frame.height):
-            for x in range(frame.width):
-                if green(fp[x, y]):
-                    fp[x, y] = (0, 0, 0, 0)
-        cut['%s_%d' % (name, i)] = frame
-W = 400
+    got = [clean(n if isinstance(n, tuple) else found[region][n], isinstance(n, tuple)) for n in order]
+    # line the frames up as the sheet has them, row by row
+    rows = [[0]]
+    for i in range(1, len(got)):
+        a, b = got[i - 1][1], got[i][1]
+        if abs((a[1] + a[3]) - (b[1] + b[3])) / 2 < 0.5 * max(a[3] - a[1], b[3] - b[1]) and b[0] > a[0]:
+            rows[-1].append(i)
+        else:
+            rows.append([i])
+    place = {}  # frame -> (top, bottom) on a shared vertical scale
+    base, hang = 0, None
+    for row in rows:
+        tops = [got[i][1][1] for i in row]
+        bots = [got[i][1][3] for i in row]
+        on_top = hang is not None and len(row) > 1 and max(tops) - min(tops) < max(bots) - min(bots)
+        for i in row:
+            hgt = got[i][1][3] - got[i][1][1]
+            if on_top:
+                place[i] = (hang + got[i][1][1] - min(tops), hang + got[i][1][1] - min(tops) + hgt)
+            else:
+                place[i] = (base - (max(bots) - got[i][1][3]) - hgt, base - (max(bots) - got[i][1][3]))
+        hang = place[row[-1]][0] if not on_top else hang
+    top = min(v[0] for v in place.values())
+    tall = max(v[1] for v in place.values()) - top
+    wide = max(g[0].width for g in got)
+    for i, (frame, _) in enumerate(got):
+        canvas = Image.new('RGBA', (wide, tall), (0, 0, 0, 0))
+        canvas.paste(frame, ((wide - frame.width) // 2, place[i][0] - top))
+        cut['%s_%d' % (name, i)] = canvas
+    print(name, len(got), 'frames', (wide, tall))
+W = 1024
 x = y = row = 0
 frames = {}
 for name, frame in cut.items():

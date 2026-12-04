@@ -215,9 +215,16 @@ The web demo has the coins and funding counters but not these run rules.
   (level select, lives, funding, clocks, god mode, teleports, rings, pipes, boss, bot, CRT, music).
   Using it marks the run as not ranked.
 - **Explosions.** With `godot/assets/blast` present (cut by `scripts/blast-sprites.py` from an
-  owner-supplied Metal Slug explosion sheet; personal use only), enemies and hits on the boss go up
-  in a medium explosion, the boss breaks up under big ones, and it blows apart in one huge
-  explosion from the arena floor.
+  owner-supplied Metal Slug explosion sheet; personal use only), enemies on the ground go up
+  in a grenade column of fire and those in the air in a medium explosion; a hit on the boss is a
+  burst of fire, and it burns once it is down to two hits; it breaks up under big explosions and
+  columns of fire from the floor, and blows apart in one huge explosion with more columns either
+  side, leaving flames burning on the arena floor. The cutter keeps every frame, whole, puts all the frames of
+  one explosion on canvases of one size lined up as on the sheet, and removes the green screen
+  and any green tint left on the edges.
+- **Scenery on solid ground.** When a level loads, set pieces that stand on the ground (wheels,
+  arches, machinery, towers) are dropped unless there is ground under the whole of their base;
+  trees only need it under the trunk (`_ground_props` in `main.gd`).
 - **More enemy art.** With `godot/assets/mgz` present (cut by `scripts/mgz-sprites.py` from an
   owner-supplied Sonic 3 Marble Garden sheet; personal use only), some walkers appear as Mantis or
   Spiker and some flyers as Bubbles. They behave as walkers and flyers.

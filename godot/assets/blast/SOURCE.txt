@@ -1,6 +1,6 @@
 Sprites supplied by the project owner, cut from one fan-ripped sheet by scripts/blast-sprites.py:
 
-  blast_m_*, blast_b_*, blast_h_*   Metal Slug explosion effects, ripped by Gussprint
+  blast_*   Metal Slug explosion effects, ripped by Gussprint
 
 They are SNK's copyrighted art, included here for personal use only. Delete this folder and the
 game uses its other explosions instead.

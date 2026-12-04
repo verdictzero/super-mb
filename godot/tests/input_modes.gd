@@ -305,6 +305,34 @@ func _initialize() -> void:
 	main._to_title()
 	main._start_run()
 	main.phase = "play"
+	# scenery stands on ground, and every explosion frame is there at one size
+	var loose := 0
+	var standing := 0
+	for i in main.level_index.size():
+		main.load_level(i)
+		var lw2 := int(main.level["width"])
+		for q in main.level["props"]:
+			var pr: Dictionary = main.props["props"][q["name"]]
+			if pr.get("sky", false) or q["name"] in main.TRUNKED:
+				continue
+			standing += 1
+			var row := int((float(q["y"]) + float(pr["h"]) - float(pr.get("sink", 0)) + 2.0) / 32.0)
+			for tx in range(int(float(q["x"]) / 32.0), int((float(q["x"]) + float(pr["w"]) - 1.0) / 32.0) + 1):
+				var under := false
+				for ty in [row - 1, row, row + 1]:
+					under = under or (tx >= 0 and tx < lw2 and main.level["terrain"][ty * lw2 + tx] != 0)
+				loose += int(not under)
+	check("ground scenery has ground under its whole base (%d pieces)" % standing, loose == 0 and standing > 50)
+	var whole := true
+	for kind in main.BLAST_FRAMES:
+		for i in main.BLAST_FRAMES[kind]:
+			var fr = main.sega.get("%s_%d" % [kind, i])
+			whole = whole and fr != null and fr[2] == main.sega[kind + "_0"][2] and fr[3] == main.sega[kind + "_0"][3]
+		whole = whole and not main.sega.has("%s_%d" % [kind, main.BLAST_FRAMES[kind]])
+	check("every explosion plays all its frames at one size", whole)
+	main._to_title()
+	main._start_run()
+	main.phase = "play"
 	# run rules and the leaderboard
 	main.scores.persist = false
 	main.scores.reset()

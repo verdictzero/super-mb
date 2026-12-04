@@ -208,12 +208,15 @@ func _draw() -> void:
 					_sega("spark_%d" % mini(3, int(done * 4.0)), q.x - cx, q.y - cy + 16.0)
 				"pts":
 					_sega("pts_100", q.x - cx, q.y - cy)
-				"blast_m", "blast_b", "blast_h": # an explosion: centred, or standing on the ground for the huge one
+				"blast_m", "blast_b", "blast_h", "blast_g", "blast_G", "blast_f", "blast_fire": # an explosion: centred, or standing on the ground
 					var n: int = main.BLAST_FRAMES[q.sprite]
-					var frame := "%s_%d" % [q.sprite, mini(n - 1, int(done * n))]
+					var at_frame := mini(n - 1, int(done * n))
+					if q.sprite == "blast_fire": # flames loop until they go out
+						at_frame = int((q.max_life - q.life) / 3.0) % n
+					var frame := "%s_%d" % [q.sprite, at_frame]
 					if main.sega.has(frame):
-						var tall: float = float(main.sega[frame][3]) * q.size
-						_sega(frame, q.x - cx, q.y - cy + (0.0 if q.sprite == "blast_h" else tall / 2.0), false, q.size)
+						var tall: float = float(main.sega[frame][3]) * q.size # every frame of one explosion is the same size
+						_sega(frame, q.x - cx, q.y - cy + (0.0 if q.sprite in main.BLAST_GROUND else tall / 2.0), false, q.size)
 		elif q.get("hat", false): # the boss's hat, sent spinning
 			if main.hat_tex != null:
 				var tw := float(main.hat_tex.get_width()) * 2.0
@@ -394,6 +397,10 @@ func _boss(b: Dictionary, cx: float, cy: float) -> void:
 	draw_circle(Vector2.ZERO, r * 0.1, Color.html("#c8d0f0"))
 	draw_set_transform(at, 0.0, Vector2.ONE)
 	draw_arc(Vector2.ZERO, r - 30.0, -2.6, -1.7, 16, Color(1, 1, 1, 0.55), 6.0) # glint: does not turn
+	if int(b.hp) <= 2 and main.sega.has("blast_fire_0"): # badly hurt: it is on fire
+		for k in 3:
+			var lick := Vector2(r * 0.75, 0).rotated(k * 2.1 - 2.6)
+			_sega("blast_fire_%d" % ((int(t) / 3 + k * 4) % 12), lick.x, lick.y, false, 3.0)
 	if int(b.flash) > 0 and (int(b.flash) / 3) % 2 == 0 and white == 0.0: # hit: it flashes white
 		draw_circle(Vector2.ZERO, r, Color(1, 1, 1, 0.7))
 	if white > 0.0:

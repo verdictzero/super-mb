@@ -56,7 +56,8 @@ var music_track := ""
 # Optional sprite packs (godot/assets/sega and godot/assets/smw): when one is there, its sprites
 # replace the game's own art for those things. sega maps a sprite name to [x, y, w, h, texture].
 const PACKS := ["sega", "smw", "mgz", "blast"]
-const BLAST_FRAMES := {"blast_m": 11, "blast_b": 11, "blast_h": 16} # explosion animations in the blast pack
+const BLAST_FRAMES := {"blast_m": 24, "blast_b": 24, "blast_h": 23, "blast_g": 21, "blast_G": 24, "blast_f": 24, "blast_fire": 12}
+const BLAST_GROUND := ["blast_h", "blast_g", "blast_G", "blast_fire"] # these stand on the ground; the rest are centred # explosion animations in the blast pack
 var sega := {}
 var tile_art := {} # tile id -> [sprite name, x, y]: tiles drawn from a 16 px cell of a pack sprite
 var pack_images := {} # pack name -> [Image, frames]: the art as supplied, before colour matching
@@ -125,7 +126,7 @@ var console: Node2D
 const BOSS_R := 2.6 * Sim.R # the ball; with the hat over it the boss stands about four players tall and wide
 const BOSS_HP := 6
 const BOSS_BLOW := 96  # frames of explosions, whitening, before it blows apart
-const BOSS_END := 200 # frames from the last hit to the act being won
+const BOSS_END := 210 # frames from the last hit to the act being won
 const ARENA := 30   # tiles of flat ground the boss is fought on
 var boss = null # {x, y, vx, vy, hp, flash, ang, x0, x1, home, goal, awake, dead_t, grounded}, or null
 var hat_tex: Texture2D
@@ -405,6 +406,7 @@ func load_level(n: int) -> void:
 	level = raw
 	if int(level.get("act", 0)) == 3:
 		_build_arena()
+	_ground_props()
 	var theme_name: String = raw["theme"]
 	theme = themes[theme_name]
 	bg = backgrounds[theme_name]
@@ -970,6 +972,39 @@ func _hurt_check() -> void:
 			drops.remove_at(i)
 
 
+## Scenery that stands on the ground is only kept where the ground runs under the whole of its
+## base (the middle third for trees, which stand on a trunk): no wheel or tower with a corner
+## over a drop. Things that float (balloons, blimps) are left alone.
+const TRUNKED := ["bigtree", "palm", "pine"]
+func _ground_props() -> void:
+	var w := int(level["width"])
+	var h := int(level["height"])
+	var land: PackedInt32Array = level["terrain"]
+	var kept: Array = []
+	for q in level["props"]:
+		var pr: Dictionary = props["props"][q["name"]]
+		if pr.get("sky", false):
+			kept.append(q)
+			continue
+		var x0 := float(q["x"])
+		var x1 := x0 + float(pr["w"])
+		if q["name"] in TRUNKED:
+			var third := (x1 - x0) / 3.0
+			x0 += third
+			x1 -= third
+		var row := int((float(q["y"]) + float(pr["h"]) - float(pr.get("sink", 0)) + 2.0) / TILE)
+		var held := true
+		for tx in range(int(x0 / TILE), int((x1 - 1.0) / TILE) + 1):
+			var under := false
+			for ty in [row - 1, row, row + 1]:
+				if tx >= 0 and tx < w and ty >= 0 and ty < h and land[ty * w + tx] != 0 and tiles[land[ty * w + tx]].get("mask") != null:
+					under = true
+			held = held and under
+		if held:
+			kept.append(q)
+	level["props"] = kept
+
+
 ## Act 3 ends in a boss arena, not a flag: everything from a little before the flag on is replaced by a flat run
 ## of the ground the flag stood on, ARENA tiles long, with nothing on it or over it.
 func _build_arena() -> void:
@@ -1016,7 +1051,10 @@ func _boss_tick() -> void:
 			if boss.dead_t < BOSS_BLOW and boss.dead_t % maxi(3, 9 - int(boss.dead_t) / 14) == 0: # explosions, quickening
 				var at := Vector2(boss.x + randf_range(-1.2, 1.2) * BOSS_R, boss.y + randf_range(-1.6, 1.0) * BOSS_R)
 				if sega.has("blast_b_0"):
-					_sprite_part("blast_b", at.x, at.y, 34.0, -0.4, 2.0 + randf() * 1.5)
+					if int(boss.dead_t) % 4 < 2 and sega.has("blast_G_0"): # every so often a column of fire from the floor
+						_sprite_part("blast_G", at.x + randf_range(-1.0, 1.0) * BOSS_R, boss.y + BOSS_R, 72.0, 0.0, 2.0 + randf())
+					else:
+						_sprite_part("blast_b", at.x, at.y, 60.0, -0.4, 2.0 + randf() * 1.5)
 					sfx.play("badnik_destroyed", 0.8 + randf() * 0.4)
 				else:
 					sim.events.append({"type": "bop", "x": at.x, "y": at.y})
@@ -1024,9 +1062,13 @@ func _boss_tick() -> void:
 				sfx.play("slam")
 				sfx.play("collapse")
 				if sega.has("blast_h_0"): # one huge explosion from the ground up, and big ones round it
-					_sprite_part("blast_h", boss.x, boss.y + BOSS_R, 84.0, 0.0, 5.0)
+					_sprite_part("blast_h", boss.x, boss.y + BOSS_R, 100.0, 0.0, 5.0)
 					for k in 5:
-						_sprite_part("blast_b", boss.x + randf_range(-2.2, 2.2) * BOSS_R, boss.y + randf_range(-2.0, 0.6) * BOSS_R, 40.0 + k * 6.0, -0.5, 3.0)
+						_sprite_part("blast_b", boss.x + randf_range(-2.2, 2.2) * BOSS_R, boss.y + randf_range(-2.0, 0.6) * BOSS_R, 60.0 + k * 6.0, -0.5, 3.0)
+					for k in [-1.0, 1.0]: # columns of fire to either side
+						_sprite_part("blast_G", boss.x + k * BOSS_R * 2.4, boss.y + BOSS_R, 84.0, 0.0, 3.5)
+					for k in 9: # and the wreck burns on
+						_sprite_part("blast_fire", boss.x + randf_range(-2.6, 2.6) * BOSS_R, boss.y + BOSS_R, 70.0 + randf() * 40.0, 0.0, 2.0 + randf() * 2.0)
 				_burst(boss.x, boss.y, 40, Color.WHITE, 16.0, 30, 9.0)
 				_burst(boss.x, boss.y, 24, Color.html("#ffd21e"), 11.0, 36, 7.0)
 				for i in 46:
@@ -1093,8 +1135,8 @@ func _boss_tick() -> void:
 			score += 500
 			sfx.play("badnik_destroyed")
 			_burst(p.x - push.x * Sim.R, p.y - push.y * Sim.R, 14, Color.WHITE, 8.0, 20, 6.0)
-			if sega.has("blast_m_0"):
-				_sprite_part("blast_m", p.x - push.x * Sim.R * 1.5, p.y - push.y * Sim.R * 1.5, 28.0, 0.0, 3.0)
+			if sega.has("blast_f_0"): # a burst of fire where the blow lands
+				_sprite_part("blast_f", p.x - push.x * Sim.R * 1.5, p.y - push.y * Sim.R * 1.5, 60.0, -0.5, 3.0)
 			if boss.hp <= 0:
 				sfx.play("slam")
 				_confetti(boss.x, boss.y)
@@ -1403,8 +1445,14 @@ func _effects() -> void:
 				if not sega.has("boom_0"):
 					_burst(e.x, e.y, 10, Color.html(col["foeL"]), 6.0, 22, 5.0)
 				else: # explosion, with the points floating up out of it
-					if sega.has("blast_m_0"):
-						_sprite_part("blast_m", e.x, e.y, 30.0, -0.3, 2.5)
+					var under := -1.0 # an enemy on the ground goes up in a column of fire from the ground
+					for dy in range(8, 56, 8):
+						if under < 0.0 and sim.solid(int(e.x), int(e.y) + dy, "A", true):
+							under = e.y + dy
+					if under >= 0.0 and sega.has("blast_g_0"):
+						_sprite_part("blast_g", e.x, under, 58.0, 0.0, 2.0)
+					elif sega.has("blast_m_0"):
+						_sprite_part("blast_m", e.x, e.y, 56.0, -0.3, 2.5)
 					else:
 						_sprite_part("boom", e.x, e.y, 20.0, 0.0)
 					_sprite_part("pts", e.x, e.y - 20.0, 44.0, -1.6)
