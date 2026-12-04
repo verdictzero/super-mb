@@ -261,9 +261,6 @@ func _draw() -> void:
 	_text(main.money(got), view.x / 2.0, 62, 22, Color.WHITE)
 	_text("%d" % ((TIME - t + 59) / 60), view.x - 16, 60, 20, Color.html("#12b8ff"), 2)
 	draw_set_transform(Vector2.ZERO)
-	if t < 150 and result == "":
-		_text("LEFT / RIGHT TURN    JUMP HOPS", view.x / 2.0, view.y - 44, 20 if view.x > 640 else 16, Color.WHITE)
-		_text("COLLECT THE COINS.  AVOID THE RED TAPE.", view.x / 2.0, view.y - 18, 18 if view.x > 640 else 14, Color(1, 1, 1, 0.85))
 	if result != "":
 		draw_rect(Rect2(0, view.y * 0.36, view.x, 110), Color(0.03, 0.02, 0.1, 0.75))
 		var line: String = {"perfect": "FULLY FUNDED!", "tape": "RED TAPE!", "time": "ROUND CLOSED"}[result]
