@@ -143,6 +143,11 @@ const GALLERY := [["walker", 0], ["walker", 1], ["walker", 2], ["flyer", 0], ["f
 	["walker", 5], ["walker", 6], ["flyer", 3], ["walker", 7], ["walker", 8], ["flyer", 4], ["walker", 9], ["flyer", 5]]
 const GALLERY_GAP := 8 # tiles between one enemy and the next
 var gallery := false
+# the mantis (walker look 1) does not walk: it sits still, springs to a new spot, and sits again
+const MANTIS_WAIT := 80 # frames it sits
+const MANTIS_HOP := 30 # frames in the air
+const MANTIS_REACH := 3 # tiles it covers
+const MANTIS_RISE := 2.3 # tiles high
 var god := false # debug console: nothing hurts or kills, short of falling off the level
 var rings: Array = [] # where this act's unused giant rings float (Vector2)
 # Pipe rooms: every other pipe in an act leads down (stand on it and press down) to a separate
@@ -745,6 +750,7 @@ func _physics_process(_delta: float) -> void:
 		if k[3] and _pipe_check():
 			return
 		sim.step(k[0], k[1], k[2], k[3])
+		_mantis_tick()
 		if gallery:
 			_gallery_tick()
 		_boss_tick()
@@ -1101,6 +1107,48 @@ func _gallery_tick() -> void:
 		if not o.alive:
 			o.alive = true
 			o.x = float(o.get("x0", o.x))
+
+
+## Mantises sit, spring MANTIS_REACH tiles to where there is ground to land on (turning round when
+## there is none ahead), and sit again. Done here, over the sim's own walking, when a person plays;
+## the bot's runs keep the sim's plain walkers.
+func _mantis_tick() -> void:
+	var half := TILE / 2.0
+	for o in sim.objs:
+		if not o.alive or o.type != "walker" or int(o.get("look", int(o.y0 / TILE) % 3)) != 1 or absf(o.x - sim.p.x) > 1000.0:
+			continue
+		if not o.has("mt"):
+			o["mt"] = (int(o.x / TILE) * 13) % MANTIS_WAIT # they do not all spring together
+			o["ma"] = o.x
+			o["mb"] = o.x
+			o["md"] = -1.0
+		o.mt += 1
+		if o.mt == MANTIS_WAIT: # where to? ahead if it can land there, else back, else nowhere
+			var found := false
+			for d in [o.md, -o.md]:
+				var to: float = o.mb + d * MANTIS_REACH * TILE
+				if not found and to > TILE and sim.solid(int(to + half), int(o.y0) + TILE + 1, "A", true) and not sim.solid(int(to + half), int(o.y0 + half), "A") \
+						and not sim.solid(int((to + o.mb) / 2.0 + half), int(o.y0 - half), "A"):
+					found = true
+					o.ma = o.mb
+					o.mb = to
+					o.md = d
+			if not found:
+				o.mt = 0
+		if o.mt <= MANTIS_WAIT:
+			o.x = o.mb if o.mt < MANTIS_WAIT else o.ma
+			o.y = o.y0
+		else:
+			var t := float(o.mt - MANTIS_WAIT) / MANTIS_HOP
+			o.x = lerpf(o.ma, o.mb, t)
+			o.y = o.y0 - sin(t * PI) * MANTIS_RISE * TILE
+			if o.mt >= MANTIS_WAIT + MANTIS_HOP:
+				o.mt = 0
+				o.x = o.mb
+				o.y = o.y0
+				_burst(o.x + half, o.y + TILE, 5, Color(1, 1, 1, 0.7), 3.0, 14, 2.0)
+		o["hop"] = o.mt > MANTIS_WAIT
+		o.vx = o.md * absf(o.vx)
 
 
 func _build_arena() -> void:

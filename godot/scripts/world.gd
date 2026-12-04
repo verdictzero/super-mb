@@ -174,7 +174,7 @@ func _draw() -> void:
 				var left := float(o.get("vx", 0.0)) < 0.0
 				if kind >= 3 and kind - 3 < main.WALK_BOTS.size() and _bot(main.WALK_BOTS[kind - 3], pos.x + TILE / 2.0, pos.y + TILE, not left):
 					pass
-				elif kind == 1 and _sega("mantis_%d" % ((sim.frame >> 4) & 1), pos.x + TILE / 2.0, pos.y + TILE, not left):
+				elif kind == 1 and _sega("mantis_%d" % ((2 + ((sim.frame >> 2) & 1)) if o.get("hop", false) else (1 if int(o.get("mt", 0)) > main.MANTIS_WAIT - 10 else 0)), pos.x + TILE / 2.0, pos.y + TILE, not left):
 					pass
 				elif kind == 2 and _sega("spiker", pos.x + TILE / 2.0, pos.y + TILE):
 					pass

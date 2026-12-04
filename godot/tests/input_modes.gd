@@ -384,6 +384,26 @@ func _initialize() -> void:
 	main._to_title()
 	main._start_run()
 	main.phase = "play"
+	# the mantis sits, springs, and sits
+	main.console.run("level gallery")
+	var mantis = null
+	for o in main.sim.objs:
+		if mantis == null and o.type == "walker" and int(o.look) == 1:
+			mantis = o
+	main.sim.p.x = mantis.x - 300.0
+	await frames(3)
+	mantis.mt = 0
+	var sat: float = mantis.x
+	await frames(40)
+	var still: bool = mantis.x == sat and mantis.y == mantis.y0
+	await frames(main.MANTIS_WAIT - 40 + main.MANTIS_HOP / 2)
+	var up: bool = mantis.y < mantis.y0 - 32.0
+	await frames(main.MANTIS_HOP)
+	check("the mantis sits still, springs to a new spot and sits again", still and up and mantis.y == mantis.y0 and absf(absf(mantis.x - sat) - 96.0) < 1.0)
+	main.console.run("level 0")
+	main._to_title()
+	main._start_run()
+	main.phase = "play"
 	# run rules and the leaderboard
 	main.scores.persist = false
 	main.scores.reset()

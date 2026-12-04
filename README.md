@@ -267,6 +267,10 @@ untouched); which one an enemy is, is picked from where it stands. They come in 
 the first zone has only the old enemies, and each zone after adds two walkers and one flyer, the
 newest walker turning up most, until the mech arrives in the fifth.
 
+**Mantis.** The mantis does not walk. It sits still, springs three tiles to a spot it can land
+on (turning round when there is none ahead), and sits again (`_mantis_tick` in `main.gd`, over
+the sim's walker; the bot's runs keep the plain walker).
+
 **Enemy gallery.** `/level gallery` (or `/gallery`) in the debug console loads an endless, dead
 flat run through the current zone with one of every enemy in turn, over and over. Nothing can
 hurt the player there and the clocks stand still; `/level <n>` leaves it. A new enemy is added to
