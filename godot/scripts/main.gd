@@ -906,7 +906,7 @@ func _effects() -> void:
 	var col: Dictionary = theme["colors"]
 	# squash and stretch: one springy value; positive stretches along an axis, negative squashes
 	if p.dead and not _was_dead:
-		sfx.play("death_spikes" if p.why == "spikes" else "death")
+		sfx.play("party_horn") # the owner's party horn, to go with the confetti
 		_confetti(p.x, p.y)
 	if _last_y < water_y and p.y >= water_y and not p.won: # into the water
 		sfx.play("water")

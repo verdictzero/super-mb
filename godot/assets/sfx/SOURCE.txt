@@ -41,3 +41,6 @@ ring_loss       S1_C6     Ring Loss
 fire_burn       S1_C8     Fire Burn
 spring          S1_CC     Spring
 point_add       S1_CD     Point Add; Button Activate
+
+party_horn      (owner)   Death: a party horn supplied by the project owner (not a Sega sound).
+                          It replaces death and death_spikes, which are no longer played.

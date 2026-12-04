@@ -107,7 +107,7 @@ func _initialize() -> void:
 	await frames(2)
 	check("letting go of down launches a spin dash", absf(main.sim.p.gsp) > Sim.DASH and not main.sim.p.crouch)
 	check("the down button is on the touch overlay", touch.buttons().has("down"))
-	check("sound effects loaded", main.sfx.sounds.size() >= 30 and main.sfx.sounds.has("spin"))
+	check("sound effects loaded", main.sfx.sounds.size() >= 30 and main.sfx.sounds.has("spin") and main.sfx.sounds.has("party_horn"))
 	# score tally: one press counts it all in, a second goes straight to the next act
 	var lv2: int = main.level_no
 	var bank: int = main.funding
