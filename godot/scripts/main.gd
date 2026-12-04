@@ -50,7 +50,7 @@ const MUSIC := {
 	"ruins": ["meadow_3", "chem_plant_1"],
 }
 const BOSS_MUSIC := ["boss_1", "boss_2", "boss_3"]
-const TITLE_MUSIC := "meadow_1"
+const TITLE_MUSIC := "title"
 var music: AudioStreamPlayer
 var music_track := ""
 # Optional sprite packs (godot/assets/sega and godot/assets/smw): when one is there, its sprites
@@ -107,6 +107,20 @@ var touch: Node2D
 var title_view: Node2D
 var sfx: Node
 var _was_dead := false
+# Getting hurt: an enemy or spikes knock all the act's funding out of the player instead of
+# killing, as long as there is some to lose. The coins scatter and can be picked up again for a
+# few seconds; the player flickers and cannot be hurt meanwhile. With nothing to lose, it's a life.
+const DROP_MAX := 24
+var invuln := 0
+var drops: Array = [] # scattered coins: {x, y, vx, vy, life, floor}
+const LIVES := 3
+var lives := LIVES # for the whole run; the last one lost ends it
+# the giant ring: one per act, floating where a coin is on a high route past the middle of the
+# level; touching it starts the bonus stage (bonus.gd). null when the act has none.
+var ring_pos = null
+var ring_used := false
+var bonus: Node2D
+var check_at := {} # checkpoint x -> clock when it was lit, for its spin
 var water_y := 0.0 # world y of the water's surface: a little below the level's lowest floor
 var _last_y := 0.0
 const CONFETTI := ["ff2fb4", "39ff5a", "12b8ff", "ffd21e", "ffffff", "ff8a1a", "b050f0"]
@@ -183,6 +197,11 @@ func _build_nodes() -> void:
 	fund_hud.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	fund_hud.draw.connect(_draw_funding)
 	root.add_child(fund_hud)
+	bonus = Node2D.new()
+	bonus.set_script(load("res://scripts/bonus.gd"))
+	bonus.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	bonus.main = self
+	root.add_child(bonus)
 	board_view = Node2D.new()
 	board_view.set_script(load("res://scripts/board_view.gd"))
 	board_view.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -384,6 +403,16 @@ func load_level(n: int) -> void:
 			y -= 1
 		lowest = maxi(lowest, y)
 	water_y = minf(lowest + 2.5, lh - 1.5) * TILE
+	ring_pos = null
+	ring_used = false
+	drops.clear()
+	invuln = 0
+	check_at.clear()
+	var best_y := 1e9
+	for o in level["objects"]: # the highest coin between 45% and 70% of the way along
+		if o["type"] == "gem" and float(o["x"]) > lw * TILE * 0.45 and float(o["x"]) < lw * TILE * 0.7 and float(o["y"]) < best_y:
+			best_y = float(o["y"])
+			ring_pos = Vector2(float(o["x"]) + TILE / 2.0, float(o["y"]) - TILE * 0.5)
 	sim = Sim.new()
 	sim.setup({"tiles": tiles, "names": names}, level)
 	bot = Bot.new()
@@ -536,6 +565,15 @@ func _physics_process(_delta: float) -> void:
 	if phase in ["over", "enter", "board"]:
 		_run_end_tick()
 		return
+	if phase == "bonus": # the act's clocks stand still during the bonus stage
+		bonus.tick(_keys())
+		if bonus.finished:
+			phase = "play"
+			play_music(level_music())
+		return
+	if ring_pos != null and not ring_used and not use_bot and not p.dead and not p.won and Vector2(p.x, p.y).distance_to(ring_pos) < 58.0:
+		start_bonus()
+		return
 	if p.won and phase != "tally" and int(p.gems) < goal():
 		_game_over("FUNDING GOAL MISSED: %s OF %s" % [money(int(p.gems)), money(goal())])
 		return
@@ -578,7 +616,12 @@ func _physics_process(_delta: float) -> void:
 				return
 	elif p.dead:
 		wait += 1
+		if wait > 60 and lives <= 0:
+			_game_over("OUT OF LIVES")
+			return
 		if wait > 60:
+			drops.clear()
+			invuln = 0
 			sim.reset(true)
 			bot = Bot.new()
 			wait = 0
@@ -593,6 +636,7 @@ func _physics_process(_delta: float) -> void:
 		run_time += 1
 		var k := _keys()
 		sim.step(k[0], k[1], k[2], k[3])
+		_hurt_check()
 	_effects()
 
 
@@ -633,7 +677,14 @@ func _draw_funding() -> void:
 		["TIME", "%d:%02d" % [(left + 59) / 3600, ((left + 59) / 60) % 60], Color.html("#12b8ff"), Color.html("#ff2fb4") if hurry else Color.WHITE],
 		["RUN", "%d:%02d" % [(maxi(0, RUN_CAP - run_time) + 59) / 3600, ((maxi(0, RUN_CAP - run_time) + 59) / 60) % 60], Color(1, 1, 1, 0.75), Color(1, 1, 1, 0.75)], # time left before the closing bell
 	]
+	rows.append(["LIVES", "", Color.html("#ff2fb4"), Color.WHITE])
 	var ink := Color(0.08, 0.04, 0.18)
+	for n in lives: # one head per life, from the right
+		var at := Vector2(426.0 - 30.0 * (n + 1), 134.0)
+		fund_hud.draw_circle(at + Vector2(14, 14), 15.0, ink)
+		fund_hud.draw_circle(at + Vector2(14, 14), 13.0, Color(0.6, 0.82, 1.0))
+		if player_view.head != null:
+			fund_hud.draw_texture_rect(player_view.head, Rect2(at + Vector2(2, 2), Vector2(24, 24)), false)
 	for i in rows.size():
 		var y := 28.0 + i * 32.0
 		fund_hud.draw_string_outline(font, Vector2(66, y), rows[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 26, 8, ink)
@@ -769,11 +820,73 @@ func level_music() -> String:
 	return tracks[(act - 1) % tracks.size()]
 
 
+func _knock(p: Dictionary) -> void:
+	p.xsp = -float(p.face) * 2.0 * Sim.S
+	p.ysp = -4.0 * Sim.S
+	p.gsp = 0.0
+	p.grounded = false
+	p.jumping = false
+	p.rolling = false
+	p.ang = 0.0
+	p.y -= 2.0 * Sim.S
+
+
+## after a step by the player: turn a hit into lost funding where the rules above say so, and
+## move the scattered coins
+func _hurt_check() -> void:
+	var p: Dictionary = sim.p
+	if invuln > 0:
+		invuln -= 1
+	if p.dead and p.why in ["enemy", "spikes"]:
+		if invuln > 0: # still flickering from the last hit
+			p.dead = false
+			if p.why == "spikes":
+				_knock(p)
+		elif int(p.gems) > 0:
+			var n := mini(int(p.gems), DROP_MAX)
+			for i in n:
+				var a := PI + (i + 0.5) / n * PI
+				var v := 4.0 + (i % 3) * 2.0
+				drops.append({"x": p.x, "y": p.y, "vx": cos(a) * v, "vy": sin(a) * v - 3.0, "life": 260, "floor": p.y + Sim.R - 16.0})
+			p.gems = 0
+			p.dead = false
+			invuln = 120
+			_knock(p)
+			sfx.play("ring_loss")
+	for i in range(drops.size() - 1, -1, -1):
+		var q: Dictionary = drops[i]
+		q.vy += 0.3
+		q.x += q.vx
+		q.y += q.vy
+		if q.y > q.floor and q.vy > 0.0:
+			q.y = q.floor
+			q.vy *= -0.62
+			q.vx *= 0.88
+		q.life -= 1
+		if q.life < 215 and not p.dead and Vector2(q.x, q.y).distance_to(Vector2(p.x, p.y)) < Sim.R + 20.0:
+			p.gems += 1
+			sfx.play("ring")
+			drops.remove_at(i)
+		elif q.life <= 0:
+			drops.remove_at(i)
+
+
+## into the bonus stage through the giant ring; each act's ring works once
+func start_bonus() -> void:
+	ring_used = true
+	phase = "bonus"
+	bonus.start(level_no * 7919 + 17)
+	sfx.play("special_ring")
+	play_music(BOSS_MUSIC[2])
+	player_view.trail.clear()
+
+
 func _start_run() -> void:
 	if level_no != 0 or sim.frame > 0:
 		load_level(0)
 	funding = 0
 	run_time = 0
+	lives = LIVES
 	run_clean = not use_bot
 	_start_act()
 
@@ -807,6 +920,7 @@ func _to_title() -> void:
 	load_level(0)
 	funding = 0
 	run_time = 0
+	lives = LIVES
 	new_rank = -1
 	phase = "title"
 	phase_t = 0
@@ -906,6 +1020,8 @@ func _effects() -> void:
 	var col: Dictionary = theme["colors"]
 	# squash and stretch: one springy value; positive stretches along an axis, negative squashes
 	if p.dead and not _was_dead:
+		if not use_bot:
+			lives -= 1
 		sfx.play("party_horn") # the owner's party horn, to go with the confetti
 		_confetti(p.x, p.y)
 	if _last_y < water_y and p.y >= water_y and not p.won: # into the water
@@ -918,6 +1034,8 @@ func _effects() -> void:
 	_was_dead = p.dead
 	_was_won = p.won
 	for e in sim.events:
+		if e.type == "check":
+			check_at[int(e.x)] = clock
 		if e.type == "rev": # the rev climbs in pitch as it charges
 			sfx.play("spin", 1.0 + p.rev / Sim.REV_MAX * 0.6)
 		elif EVENT_SOUNDS.has(e.type):
@@ -1024,6 +1142,9 @@ func _debug_shot() -> void:
 			run_clean = true
 			scores.persist = false
 			_game_over("OUT OF TIME")
+	if _shot_args.has("bonus") and clock >= int(_shot_args["bonus"]): # --bonus=<frame>: into the bonus stage then
+		_shot_args.erase("bonus")
+		start_bonus()
 	if _shot_args.has("die") and clock >= int(_shot_args["die"]): # --die=<frame>: kill the player then
 		_shot_args.erase("die")
 		sim._die("test")

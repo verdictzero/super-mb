@@ -150,7 +150,7 @@ func _draw() -> void:
 				if not _sega("flyer_%d" % ((sim.frame >> 2) & 3), pos.x + TILE / 2.0, pos.y + TILE + 8.0, p.x > o.x + TILE / 2.0):
 					_named(tex, "flyer_%d" % ((sim.frame >> 2) & 1), pos)
 			"checkpoint":
-				_named(tex, "check_on" if o.on else "check_off", pos)
+				_starpost(pos, o)
 			"vent":
 				_named(tex, "vent", pos)
 				if o.on:
@@ -193,6 +193,12 @@ func _draw() -> void:
 			draw_rect(Rect2(roundf(q.x - q.size / 2.0) - cx, roundf(q.y - q.size / 2.0) - cy, q.size, q.size), c)
 
 
+	for q in main.drops: # coins knocked out of the player; they blink before they go
+		if q.life > 70 or (int(q.life) / 3) % 2 == 0:
+			var did := int(main.names.get("coin_%d" % main.coin_frame(q.life * 0.1, 3.0), 0))
+			draw_texture_rect_region(main.tiles_tex, Rect2(q.x - cx - 16.0, q.y - cy - 16.0, 32, 32), Rect2(((did - 1) % 32) * 32, ((did - 1) / 32) * 32, 32, 32))
+	if main.ring_pos != null and not main.ring_used:
+		_big_ring(main.ring_pos - Vector2(cx, cy))
 	_water(cx, cy, theme["colors"])
 	if p.dead:
 		draw_rect(Rect2(0, view.y / 2.0 - TILE, view.x, 2 * TILE), Color(0.1, 0.09, 0.19, 0.55))
@@ -261,6 +267,56 @@ func _title_card(t: int, lvl: Dictionary) -> void:
 	draw_circle(Vector2(ax, ay), 50, pink)
 	_label("ACT", ax, ay - 14, 20, green, 1)
 	_label(str(int(lvl.get("act", 1))), ax, ay + 34, 50, Color.WHITE, 1)
+
+
+## Checkpoint: a striped post with a lamp on top. The lamp is blue until the player passes; then
+## it swings round the top of the post a few times and settles, flashing red and gold.
+func _starpost(pos: Vector2, o: Dictionary) -> void:
+	var ink := Color(0.08, 0.04, 0.18)
+	var base := pos + Vector2(TILE / 2.0, TILE)
+	var top := base - Vector2(0, 62.0)
+	draw_rect(Rect2(base.x - 12, base.y - 8, 24, 8), ink)
+	draw_rect(Rect2(base.x - 10, base.y - 7, 20, 5), Color.html("#9ab0f0"))
+	draw_rect(Rect2(base.x - 5, top.y, 10, 56), ink)
+	for k in 7: # barber-pole stripes
+		draw_rect(Rect2(base.x - 3, top.y + k * 8.0, 6, 8), Color.html("#ffd21e") if k % 2 == 0 else Color.html("#f0f6ff"))
+	var lamp := top - Vector2(0, 10.0)
+	var lit: bool = o.on
+	var since := int(main.clock) - int(main.check_at.get(int(o.x) + TILE / 2, -9999))
+	if lit and since < 54: # just lit: the lamp whirls round the top of the post
+		lamp = top + Vector2(0, -10.0).rotated(since / 54.0 * TAU * 3.0) * (1.0 + 0.6 * sin(since / 54.0 * PI))
+	var c := Color.html("#12b8ff")
+	if lit:
+		c = Color.html("#ff2a6a") if (int(main.clock) / 8) % 2 == 0 else Color.html("#ffd21e")
+	draw_circle(lamp, 13.0, ink)
+	draw_circle(lamp, 10.5, c)
+	draw_circle(lamp + Vector2(-3.5, -3.5), 3.5, Color(1, 1, 1, 0.85))
+	var star := PackedVector2Array()
+	for k in 10:
+		star.append(lamp + Vector2(0, -(6.0 if k % 2 == 0 else 2.6)).rotated(k * TAU / 10.0))
+	draw_colored_polygon(star, Color.WHITE if lit else Color(1, 1, 1, 0.75))
+
+
+## The giant ring: a thick gold hoop turning on its upright axis, with a slow bob and glints.
+func _big_ring(at: Vector2) -> void:
+	if at.x < -120.0 or at.x > view.x + 120.0 or at.y < -120.0 or at.y > view.y + 120.0:
+		return
+	var t: float = main.clock
+	var c := at + Vector2(0, sin(t / 26.0) * 5.0)
+	var turn := cos(t / 21.0)
+	var w := maxf(0.16, absf(turn))
+	draw_set_transform(c, 0.0, Vector2(w, 1.0))
+	draw_arc(Vector2.ZERO, 46.0, 0.0, TAU, 48, Color(0.08, 0.04, 0.18), 22.0)
+	draw_arc(Vector2.ZERO, 46.0, 0.0, TAU, 48, Color.html("#d85a00"), 16.0)
+	draw_arc(Vector2.ZERO, 47.0, 0.0, TAU, 48, Color.html("#ffb400"), 10.0)
+	draw_arc(Vector2.ZERO, 49.0, PI * 0.95, PI * 1.75, 20, Color.html("#fff27a"), 5.0)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	for k in 4: # glints circling it
+		var a := t / 17.0 + k * TAU / 4.0
+		var g := c + Vector2(cos(a) * 62.0 * w, sin(a) * 62.0)
+		var s := 3.0 + 2.5 * sin(t / 6.0 + k)
+		draw_rect(Rect2(g.x - s, g.y - 1, s * 2, 2), Color.WHITE)
+		draw_rect(Rect2(g.x - 1, g.y - s, 2, s * 2), Color.WHITE)
 
 
 ## Water along the bottom of the level: a see-through body with a rolling surface, drawn over

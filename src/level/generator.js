@@ -32,30 +32,31 @@ export const RULES = {
 };
 const HEIGHT = 128, START = 74, TOP = 46, BOTTOM = HEIGHT - 28; // rows: level height, starting ground, limits for the main route
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const E = (p) => Math.min(0.95, 0.75 + p); // how likely a piece is to carry its enemy: well up from the bare difficulty curve
 
 // ---- BLOCK pieces ----------------------------------------------------------------
 const BLOCK = {
-  stroll(b, r, d) { const n = r.int(4, 7); if (r.chance(d * 0.7)) { if (r.chance(0.4)) b.flyer(n - 2, 3); else b.enemy(n - 2); } if (r.chance(0.5)) b.gems(3, 1, 1); b.flat(n); },
+  stroll(b, r, d) { const n = r.int(4, 7); if (r.chance(E(d * 0.7))) { if (r.chance(0.4)) b.flyer(n - 2, 3); else b.enemy(n - 2); } if (r.chance(0.5)) b.gems(3, 1, 1); b.flat(n); },
   blockRow(b, r, d) {
     const n = r.int(3, 7);
     let row = ''; for (let i = 0; i < n; i++) row += r.chance(0.3) ? '?' : 'B';
     b.blocks(row, 4, 1);
     if (n >= 5 && r.chance(0.35)) b.blocks(r.chance(0.5) ? '?' : 'B?B', 8, 2);
-    if (r.chance(0.3 + d * 0.5)) b.enemy(r.int(2, n));
+    if (r.chance(E(0.3 + d * 0.5))) b.enemy(r.int(2, n));
     b.flat(n + 2);
   },
   pipes(b, r, d) {
     const k = r.int(1, 2 + Math.round(d));
-    for (let i = 0; i < k; i++) { b.pipe(r.int(1, RULES.maxStepUp)); if (i < k - 1 && r.chance(d * 0.8)) b.enemy(2); b.flat(r.int(4, 6)); }
+    for (let i = 0; i < k; i++) { b.pipe(r.int(1, RULES.maxStepUp)); if (i < k - 1 && r.chance(E(d * 0.8))) b.enemy(2); b.flat(r.int(4, 6)); }
   },
-  pit(b, r, d) { const w = r.int(2, 2 + Math.round(d * (RULES.maxPit - 2))); if (d > 0.45 && w >= 3 && r.chance(0.5)) b.flyer(w >> 1, 4); b.gems(w, 2, 0, 1.5).gap(w).flat(r.int(3, 5)); },
+  pit(b, r, d) { const w = r.int(2, 2 + Math.round(d * (RULES.maxPit - 2))); if (d > 0.45 && w >= 3 && r.chance(E(0.5))) b.flyer(w >> 1, 4); b.gems(w, 2, 0, 1.5).gap(w).flat(r.int(3, 5)); },
   stairPit(b, r, d) { const n = r.int(2, 4); b.stairs(n, 1).gap(r.int(2, 2 + Math.round(d * 2))).stairs(n, -1).flat(3); },
   ledgeUp(b, r) { const h = r.int(1, Math.min(2, RULES.maxStepUp)); if (b.g - h < b.gMin) return false; b.flat(2).step(-h).gems(2, 1, 1).flat(r.int(4, 6)); },
   ledgeDown(b, r) { const h = r.int(1, 3); if (b.g + h > b.gMax) return false; b.flat(2).step(h).flat(r.int(4, 6)); },
   spikes(b, r, d) { if (d < 0.25) return false; const n = d > 0.7 ? 2 : 1; b.flat(3).spikes(n).flat(n + 4); },
   plankPit(b, r, d) { if (d < 0.35) return false; b.blocks('___', 0, 3).gems(3, 2, 3).gap(9).flat(4); },
   // --- factory only (see FACTORY_W) ---
-  conveyor(b, r, d) { const n = r.int(6, 10), dir = r.chance(0.65) ? 1 : -1; b.flat(2).gems(n - 2, 1, 1); if (r.chance(d * 0.5)) b.flyer(n >> 1, 3); b.belt(n, dir).flat(2); },
+  conveyor(b, r, d) { const n = r.int(6, 10), dir = r.chance(0.65) ? 1 : -1; b.flat(2).gems(n - 2, 1, 1); if (r.chance(E(d * 0.5))) b.flyer(n >> 1, 3); b.belt(n, dir).flat(2); },
   acidVat(b, r, d) { const n = r.int(2, 2 + Math.round(d * 2)); b.flat(3).gems(n, 2, 0, 1.5).acid(n).flat(3); },
   beltVat(b, r, d) { const n = r.int(2, 3); b.flat(2).belt(4, 1).gems(n, 2, 0, 1.5).acid(n).belt(4, 1).flat(2); }, // conveyors feeding an acid vat
   press(b, r, d) { // corridor of presses: stay on the floor and they miss you
@@ -74,16 +75,16 @@ const BLOCK = {
     const L = r.int(6, 10);
     b.blocks('___', 3, 1).island(L, 6, 5).gems(L - 2, 7, 6);
     if (r.chance(0.6)) b.blocks(r.chance(0.5) ? '?' : 'B?B', 10, 5 + (L >> 1) - 1);
-    if (r.chance(d)) b.obj('walker', 5 + L - 2, 7);
+    if (r.chance(E(d))) b.obj('walker', 5 + L - 2, 7);
     b.flat(6);
-    if (r.chance(0.3 + d * 0.5)) b.enemy(1);
+    if (r.chance(E(0.3 + d * 0.5))) b.enemy(1);
     if (d > 0.3 && r.chance(0.6)) b.gap(r.int(2, 3)); else b.flat(2);
     b.flat(L + 1);
   },
   brickTiers(b, r, d) { // staggered rows of blocks climbing away from the ground
     b.blocks(r.chance(0.5) ? 'BB?B' : 'B?BB', 4, 1).blocks(r.chance(0.5) ? '?BB' : 'BB?', 8, 4).gems(3, 9, 4);
     if (r.chance(0.5)) b.blocks('B?', 12, 8);
-    if (r.chance(0.3 + d * 0.5)) b.enemy(r.int(3, 8));
+    if (r.chance(E(0.3 + d * 0.5))) b.enemy(r.int(3, 8));
     b.flat(12);
   },
   towers(b, r, d) { // block columns of mixed heights, some with pits between
@@ -99,14 +100,14 @@ const BLOCK = {
   bridge(b, r, d) { // plank bridge over a long pit
     const w = r.int(4, 8);
     b.flat(2).blocks('='.repeat(w), 0).gems(w - 2, 1, 1);
-    if (r.chance(d * 0.8)) b.enemy(w - 2);
+    if (r.chance(E(d * 0.8))) b.enemy(w - 2);
     b.gap(w).flat(3);
   },
   tunnel(b, r, d) { // low ceiling: no room for a full jump
     const n = r.int(7, 11);
     if (b.g - 7 < b.ceiling + 1) return false;
     b.flat(2).overhang(n, 3, 3).gems(n - 2, 1, 1);
-    if (r.chance(0.3 + d * 0.5)) b.enemy(n - 2);
+    if (r.chance(E(0.3 + d * 0.5))) b.enemy(n - 2);
     if (d > 0.5 && r.chance(0.5)) b.spikes(1, n >> 1);
     b.flat(n + 2);
   },
@@ -239,7 +240,7 @@ const ASCENT = {
   },
   bigStairs(b, r, d) { // broad terraces
     const n = r.int(3, 5);
-    for (let i = 0; i < n; i++) { const h = r.int(2, 3); if (b.g - h < b.gMin) break; if (r.chance(d * 0.6)) b.enemy(2); b.flat(r.int(4, 6)).step(-h).gems(2, 1, 1); }
+    for (let i = 0; i < n; i++) { const h = r.int(2, 3); if (b.g - h < b.gMin) break; if (r.chance(E(d * 0.6))) b.enemy(2); b.flat(r.int(4, 6)).step(-h).gems(2, 1, 1); }
     b.flat(5);
   },
 };
@@ -267,7 +268,7 @@ const DESCENT = {
   },
   cascade(b, r, d) { // run of ledges, each a few rows lower
     const n = r.int(3, 5);
-    for (let i = 0; i < n; i++) { const h = r.int(3, 5); if (b.g + h > b.gMax) break; if (r.chance(d * 0.6)) b.enemy(3); b.flat(r.int(5, 7)).step(h); }
+    for (let i = 0; i < n; i++) { const h = r.int(3, 5); if (b.g + h > b.gMax) break; if (r.chance(E(d * 0.6))) b.enemy(3); b.flat(r.int(5, 7)).step(h); }
     b.flat(5);
   },
   slalom(b, r) { // back-to-back S-drops into a quarter-pipe landing: 11 rows down, arriving fast

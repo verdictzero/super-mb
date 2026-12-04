@@ -129,6 +129,53 @@ func _initialize() -> void:
 	check("restarting an unfinished act banks nothing", main.funding == bank + g7)
 	check("each act plays its music", main.music.playing and main.music_track == main.level_music() and main.music_track != "")
 	check("levels come as three acts of one zone", int(main.level.get("act", 0)) == 3 or int(main.level.get("act", 0)) == 1 + (lv2 + 1) % 3)
+	# the giant ring and its bonus stage
+	check("the act has a giant ring", main.ring_pos != null and not main.ring_used)
+	main.phase = "play"
+	var before_gems: int = main.sim.p.gems
+	var before_time: int = main.play_time
+	main.start_bonus()
+	check("the ring starts the bonus stage", main.phase == "bonus" and main.ring_used and main.bonus.left > 0)
+	main.bonus.put(Vector2i(1, 0), main.bonus.COIN)
+	await frames(40)
+	check("coins in the bonus stage are funding", int(main.sim.p.gems) == before_gems + 1 and main.bonus.got == 1)
+	check("the act clock stands still meanwhile", main.play_time == before_time)
+	main.bonus.put(main.bonus.cell + Vector2i(2, 0), main.bonus.TAPE)
+	await frames(60)
+	check("red tape ends the round", main.bonus.result == "tape")
+	await frames(130)
+	check("then play carries on in the act", main.phase == "play" and main.ring_used)
+	# lives
+	main._start_run()
+	main.phase = "play"
+	main.use_bot = false
+	check("a run starts with three lives", main.lives == 3)
+	main.sim._die("test")
+	await frames(90)
+	check("a death costs a life and play goes on", main.lives == 2 and main.phase == "play")
+	main.lives = 1
+	main.sim._die("test")
+	await frames(90)
+	check("the last life lost ends the run", main.lives == 0 and main.phase == "over" and main.over_reason == "OUT OF LIVES")
+	main._to_title()
+	main._start_run()
+	main.phase = "play"
+	# a hit costs the funding, not a life, while there is funding to lose
+	main.sim.p.gems = 7
+	main.sim._die("enemy")
+	main._hurt_check()
+	check("a hit scatters the funding instead of killing", not main.sim.p.dead and int(main.sim.p.gems) == 0 and main.drops.size() == 7 and main.lives == 3)
+	main.sim._die("enemy")
+	main._hurt_check()
+	check("no second hit while flickering", not main.sim.p.dead)
+	main.invuln = 0
+	main.sim.p.gems = 0
+	main.sim._die("enemy")
+	main._hurt_check()
+	check("a hit with no funding kills", main.sim.p.dead)
+	main._to_title()
+	main._start_run()
+	main.phase = "play"
 	# run rules and the leaderboard
 	main.scores.persist = false
 	main.scores.reset()

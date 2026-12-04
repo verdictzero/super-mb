@@ -177,6 +177,27 @@ The web demo has the coins and funding counters but not these run rules.
   water colours. Falling in makes a splash; it is scenery, and the pit still kills as before.
 - **Dying** bursts the player into paper confetti.
 
+### Lives, hits, checkpoints and the bonus stage (Godot port)
+
+- **Lives.** A run has three (`LIVES` in `godot/scripts/main.gd`), shown as heads under the clocks.
+  Each death costs one; the last one ends the run with OUT OF LIVES.
+- **Hits.** An enemy or spikes knock all of the act's funding out of the player instead of killing,
+  as long as there is some to lose. Up to 24 coins scatter and can be picked up again for a few
+  seconds, and the player flickers and cannot be hurt for two seconds. A hit with no funding, a
+  fall or a press costs a life. This lives in `_hurt_check` in `main.gd`, outside the simulation,
+  so the bot and the JS/Godot parity are untouched.
+- **Spin dash heat.** While revving a spin dash the sphere glows yellow, then orange, then red as
+  the spin builds, and stays hot while the roll is fast.
+- **Checkpoints** are striped posts with a lamp: blue until passed, then the lamp whirls round the
+  top and flashes red and gold. Dying returns the player to the last one lit.
+- **Giant ring.** Each act has one, floating by the highest coin between 45% and 70% of the way
+  along. Touching it opens the bonus stage, once per act; the act and run clocks stop meanwhile.
+- **Bonus stage** (`godot/scripts/bonus.gd`), the "Funding Round": seen from above, the player runs
+  without stopping over a 20 x 20 grid that wraps round. Left and right turn at the next square,
+  jump hops over one. Coins are funding; red tape ends the round; so does the 40 second clock.
+  Clearing every coin pays a $25M bonus. The speed creeps up as the round goes on.
+- **Enemies.** The generator places far more of them than before (`E` in `src/level/generator.js`).
+
 ### Owner-supplied sprites and music (Godot port)
 
 - **Sprite pack** (`godot/assets/sega/`): two enemies (a walking ladybird and a flying hover-bot),
