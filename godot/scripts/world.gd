@@ -208,6 +208,12 @@ func _draw() -> void:
 					_sega("spark_%d" % mini(3, int(done * 4.0)), q.x - cx, q.y - cy + 16.0)
 				"pts":
 					_sega("pts_100", q.x - cx, q.y - cy)
+				"blast_m", "blast_b", "blast_h": # an explosion: centred, or standing on the ground for the huge one
+					var n: int = main.BLAST_FRAMES[q.sprite]
+					var frame := "%s_%d" % [q.sprite, mini(n - 1, int(done * n))]
+					if main.sega.has(frame):
+						var tall: float = float(main.sega[frame][3]) * q.size
+						_sega(frame, q.x - cx, q.y - cy + (0.0 if q.sprite == "blast_h" else tall / 2.0), false, q.size)
 		elif q.get("hat", false): # the boss's hat, sent spinning
 			if main.hat_tex != null:
 				var tw := float(main.hat_tex.get_width()) * 2.0

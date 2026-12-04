@@ -214,6 +214,10 @@ The web demo has the coins and funding counters but not these run rules.
 - **Debug console.** `~` opens it, pausing and dimming the game. `/help` lists every command
   (level select, lives, funding, clocks, god mode, teleports, rings, pipes, boss, bot, CRT, music).
   Using it marks the run as not ranked.
+- **Explosions.** With `godot/assets/blast` present (cut by `scripts/blast-sprites.py` from an
+  owner-supplied Metal Slug explosion sheet; personal use only), enemies and hits on the boss go up
+  in a medium explosion, the boss breaks up under big ones, and it blows apart in one huge
+  explosion from the arena floor.
 - **More enemy art.** With `godot/assets/mgz` present (cut by `scripts/mgz-sprites.py` from an
   owner-supplied Sonic 3 Marble Garden sheet; personal use only), some walkers appear as Mantis or
   Spiker and some flyers as Bubbles. They behave as walkers and flyers.

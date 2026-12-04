@@ -55,7 +55,8 @@ var music: AudioStreamPlayer
 var music_track := ""
 # Optional sprite packs (godot/assets/sega and godot/assets/smw): when one is there, its sprites
 # replace the game's own art for those things. sega maps a sprite name to [x, y, w, h, texture].
-const PACKS := ["sega", "smw", "mgz"]
+const PACKS := ["sega", "smw", "mgz", "blast"]
+const BLAST_FRAMES := {"blast_m": 11, "blast_b": 11, "blast_h": 16} # explosion animations in the blast pack
 var sega := {}
 var tile_art := {} # tile id -> [sprite name, x, y]: tiles drawn from a 16 px cell of a pack sprite
 var pack_images := {} # pack name -> [Image, frames]: the art as supplied, before colour matching
@@ -69,7 +70,7 @@ const RAMPS := {
 	"used_block": ["ink", "brickD", "brick", "brickL"], "log": ["ink", "woodD", "wood", "woodL"],
 	"spikes": ["steelD", "steel", "steelL", "white"],
 }
-const KEEP := ["game_over", "time_over", "pts_"]
+const KEEP := ["game_over", "time_over", "pts_", "blast_"]
 const SPRITE_SLOTS := ["ink", "white", "goldD", "gold", "goldL", "redD", "red", "steelD", "steel", "steelL", "foeD", "foe", "foeL", "yellow", "orange", "heroD", "hero", "heroL"]
 # a run: every act has a clock and a funding goal, and the whole run is capped (RUN_CAP frames)
 const RUN_CAP := 600 * 60
@@ -865,8 +866,8 @@ func _match_sprite(img: Image, r: Rect2i, sprite: String, colors: Dictionary) ->
 
 
 ## a particle drawn from the sprite pack: "boom" and "spark" play their frames once, "pts" drifts up
-func _sprite_part(kind: String, x: float, y: float, life: float, vy: float) -> void:
-	parts.append({"x": x, "y": y, "vx": 0.0, "vy": vy, "g": 0.0, "life": life, "max_life": life, "sprite": kind, "size": 0.0, "color": Color.WHITE})
+func _sprite_part(kind: String, x: float, y: float, life: float, vy: float, zoom: float = 2.0) -> void:
+	parts.append({"x": x, "y": y, "vx": 0.0, "vy": vy, "g": 0.0, "life": life, "max_life": life, "sprite": kind, "size": zoom, "color": Color.WHITE})
 
 
 ## Loop a track by name; asking for the one already playing leaves it running.
@@ -1014,10 +1015,18 @@ func _boss_tick() -> void:
 			boss.dead_t += 1
 			if boss.dead_t < BOSS_BLOW and boss.dead_t % maxi(3, 9 - int(boss.dead_t) / 14) == 0: # explosions, quickening
 				var at := Vector2(boss.x + randf_range(-1.2, 1.2) * BOSS_R, boss.y + randf_range(-1.6, 1.0) * BOSS_R)
-				sim.events.append({"type": "bop", "x": at.x, "y": at.y})
+				if sega.has("blast_b_0"):
+					_sprite_part("blast_b", at.x, at.y, 34.0, -0.4, 2.0 + randf() * 1.5)
+					sfx.play("badnik_destroyed", 0.8 + randf() * 0.4)
+				else:
+					sim.events.append({"type": "bop", "x": at.x, "y": at.y})
 			if boss.dead_t == BOSS_BLOW: # it blows apart: plates, rim and rivets, and the hat sent spinning
 				sfx.play("slam")
 				sfx.play("collapse")
+				if sega.has("blast_h_0"): # one huge explosion from the ground up, and big ones round it
+					_sprite_part("blast_h", boss.x, boss.y + BOSS_R, 84.0, 0.0, 5.0)
+					for k in 5:
+						_sprite_part("blast_b", boss.x + randf_range(-2.2, 2.2) * BOSS_R, boss.y + randf_range(-2.0, 0.6) * BOSS_R, 40.0 + k * 6.0, -0.5, 3.0)
 				_burst(boss.x, boss.y, 40, Color.WHITE, 16.0, 30, 9.0)
 				_burst(boss.x, boss.y, 24, Color.html("#ffd21e"), 11.0, 36, 7.0)
 				for i in 46:
@@ -1084,6 +1093,8 @@ func _boss_tick() -> void:
 			score += 500
 			sfx.play("badnik_destroyed")
 			_burst(p.x - push.x * Sim.R, p.y - push.y * Sim.R, 14, Color.WHITE, 8.0, 20, 6.0)
+			if sega.has("blast_m_0"):
+				_sprite_part("blast_m", p.x - push.x * Sim.R * 1.5, p.y - push.y * Sim.R * 1.5, 28.0, 0.0, 3.0)
 			if boss.hp <= 0:
 				sfx.play("slam")
 				_confetti(boss.x, boss.y)
@@ -1392,7 +1403,10 @@ func _effects() -> void:
 				if not sega.has("boom_0"):
 					_burst(e.x, e.y, 10, Color.html(col["foeL"]), 6.0, 22, 5.0)
 				else: # explosion, with the points floating up out of it
-					_sprite_part("boom", e.x, e.y, 20.0, 0.0)
+					if sega.has("blast_m_0"):
+						_sprite_part("blast_m", e.x, e.y, 30.0, -0.3, 2.5)
+					else:
+						_sprite_part("boom", e.x, e.y, 20.0, 0.0)
 					_sprite_part("pts", e.x, e.y - 20.0, 44.0, -1.6)
 			"gem":
 				if not sega.has("spark_0"):
