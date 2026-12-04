@@ -43,7 +43,6 @@ var funding := 0 # coins banked from the acts already finished; this act's are i
 var fund_hud: Control
 # optional sprite pack (godot/assets/sega): when it is there, its enemies, springs, spikes,
 # explosion, sparkle and lettering replace the game's own art for those things
-var sega_tex: Texture2D
 # music (godot/assets/music): two tracks per zone for acts 1 and 2, a boss track for each act 3
 const MUSIC := {
 	"meadow": ["meadow_1", "meadow_2"], "cavern": ["chem_plant_2", "speedway_2"], "dusk": ["speedway_1", "speedway_2"],
@@ -54,7 +53,12 @@ const BOSS_MUSIC := ["boss_1", "boss_2", "boss_3"]
 const TITLE_MUSIC := "meadow_1"
 var music: AudioStreamPlayer
 var music_track := ""
+# Optional sprite packs (godot/assets/sega and godot/assets/smw): when one is there, its sprites
+# replace the game's own art for those things. sega maps a sprite name to [x, y, w, h, texture].
+const PACKS := ["sega", "smw"]
 var sega := {}
+var tile_art := {} # tile id -> [sprite name, x, y]: tiles drawn from a 16 px cell of a pack sprite
+const PIPE_ART := {"meadow": "pipe_green", "cavern": "pipe_blue", "dusk": "pipe_pink", "factory": "pipe_grey", "frost": "pipe_ice", "sky": "pipe_lilac", "ruins": "pipe_amber"}
 # a run: every act has a clock and a funding goal, and the whole run is capped (RUN_CAP frames)
 const RUN_CAP := 600 * 60
 var run_time := 0          # frames played this run, across acts
@@ -120,9 +124,13 @@ func _ready() -> void:
 	music = AudioStreamPlayer.new()
 	music.volume_db = -7.0
 	add_child(music)
-	if ResourceLoader.exists("res://assets/sega/sprites.png") and FileAccess.file_exists("res://assets/sega/sprites.json"):
-		sega_tex = load("res://assets/sega/sprites.png")
-		sega = read_json("res://assets/sega/sprites.json")
+	for pack in PACKS:
+		var base := "res://assets/%s/sprites" % pack
+		if ResourceLoader.exists(base + ".png") and FileAccess.file_exists(base + ".json"):
+			var tex: Texture2D = load(base + ".png")
+			var frames: Dictionary = read_json(base + ".json")
+			for sprite in frames:
+				sega[sprite] = [frames[sprite][0], frames[sprite][1], frames[sprite][2], frames[sprite][3], tex]
 	load_level(0)
 	phase = "title" # the title screen; it comes back after every run
 	play_music(TITLE_MUSIC)
@@ -339,6 +347,14 @@ func load_level(n: int) -> void:
 	tiles_tex = load("res://assets/tileset-%s.png" % theme_name)
 	bg_tex = load("res://assets/bg-%s.png" % theme_name)
 	props_tex = load("res://assets/props-%s.png" % theme_name)
+	tile_art.clear() # pipes in the zone's colour, blocks and log platforms, when the pack has them
+	var pipe_art: String = PIPE_ART.get(theme_name, "pipe_green")
+	var cells := {"bonus": ["q_block", 0, 0], "used": ["used_block", 0, 0], "brick": ["turn_block", 0, 0],
+		"plank_l": ["log", 0, 0], "plank_m": ["log", 16, 0], "plank_r": ["log", 32, 0],
+		"pipe_0_0": [pipe_art, 0, 0], "pipe_1_0": [pipe_art, 16, 0], "pipe_0_1": [pipe_art, 0, 16], "pipe_1_1": [pipe_art, 16, 16]}
+	for tile_name in cells:
+		if sega.has(cells[tile_name][0]) and names.has(tile_name):
+			tile_art[int(names[tile_name])] = cells[tile_name]
 	sim = Sim.new()
 	sim.setup({"tiles": tiles, "names": names}, level)
 	bot = Bot.new()
@@ -804,13 +820,13 @@ func _effects() -> void:
 				_burst(e.x, e.y, 10, Color.html(col["yellow"]), 8.0, 16)
 			"bop":
 				morph.vel -= 0.1
-				if sega.is_empty():
+				if not sega.has("boom_0"):
 					_burst(e.x, e.y, 10, Color.html(col["foeL"]), 6.0, 22, 5.0)
 				else: # explosion, with the points floating up out of it
 					_sprite_part("boom", e.x, e.y, 20.0, 0.0)
 					_sprite_part("pts", e.x, e.y - 20.0, 44.0, -1.6)
 			"gem":
-				if sega.is_empty():
+				if not sega.has("spark_0"):
 					_burst(e.x, e.y, 6, Color.html(col["gemL"]), 4.4, 18)
 				else:
 					_sprite_part("spark", e.x, e.y, 16.0, 0.0)

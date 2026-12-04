@@ -42,7 +42,7 @@ func _draw() -> void:
 			var art: String = "time_over" if main.over_reason == "OUT OF TIME" else "game_over"
 			if main.sega.has(art): # the pack's lettering, three times its size
 				var r: Array = main.sega[art]
-				draw_texture_rect_region(main.sega_tex, Rect2(roundf(cx - r[2] * 1.5), y0 - 46.0, r[2] * 3.0, r[3] * 3.0), Rect2(r[0], r[1], r[2], r[3]))
+				draw_texture_rect_region(r[4], Rect2(roundf(cx - r[2] * 1.5), y0 - 46.0, r[2] * 3.0, r[3] * 3.0), Rect2(r[0], r[1], r[2], r[3]))
 			else:
 				_text("ROUND OVER", cx, y0, 54 if view.x > 640 else 46, PINK)
 			if not (art == "time_over" and main.sega.has(art)): # the lettering already says it

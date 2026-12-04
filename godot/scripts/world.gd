@@ -21,6 +21,11 @@ func _tile(tex: Texture2D, id: int, pos: Vector2) -> void:
 		return
 	if id == int(main.names.get("spikes", -1)) and _sega("spikes", pos.x + TILE / 2.0, pos.y + TILE, false, 1.0):
 		return
+	var art = main.tile_art.get(id)
+	if art != null: # a 16 px cell of a pack sprite, at twice its size
+		var r: Array = main.sega[art[0]]
+		draw_texture_rect_region(r[4], Rect2(pos, Vector2(TILE, TILE)), Rect2(float(r[0]) + art[1], float(r[1]) + art[2], 16, 16))
+		return
 	var frames = main.tiles[id].get("frames")
 	if frames != null:
 		id += main.anim_tick % int(frames)
@@ -39,7 +44,7 @@ func _sega(sprite: String, x: float, bottom: float, flip: bool = false, zoom: fl
 	if flip:
 		dest.position.x += w
 		dest.size.x = -w
-	draw_texture_rect_region(main.sega_tex, dest, Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3])))
+	draw_texture_rect_region(r[4], dest, Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3])))
 	return true
 
 

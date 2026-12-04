@@ -1,0 +1,10 @@
+Tiles supplied by the project owner, cut from two fan-ripped Super Mario World sheets by
+scripts/smw-sprites.py:
+
+  pipe_*                            "Pipes" sheet (rip by Viiper; cleanup by Barack Obama)
+  q_block, used_block, turn_block,  "Static Sprite Objects" sheet (ripped by Barack Obama)
+  log
+
+They are Nintendo's copyrighted art, included here for personal use only. They are not used in
+the web demo. Delete this folder before distributing builds publicly: the game then falls back
+to its own art for all of these.
