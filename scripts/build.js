@@ -3,10 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { buildTileset, atlasImage, toRGBA } from '../src/tileset/tileset.js';
+import { buildTileset, atlasImage, toRGBA, TILE } from '../src/tileset/tileset.js';
 import { THEMES, SLOTS, skyBands } from '../src/tileset/palette.js';
 import { buildBackground, HORIZON_ABOVE_GROUND } from '../src/tileset/background.js';
 import { Img } from '../src/tileset/img.js';
+import { COIN_FRAMES } from '../src/tileset/art.js';
 import { buildProps, PROP_SETS } from '../src/tileset/props.js';
 import { VERT, SIGNAL_FRAG, PHOSPHOR_FRAG, BLUR_FRAG, TUBE_FRAG } from '../src/shader/crt.js';
 import { encodePNG } from '../src/core/png.js';
@@ -28,6 +29,15 @@ for (const theme of Object.keys(THEMES)) {
   const rgba = toRGBA(atlas, theme), sky = THEMES[theme].sky[1];
   for (let i = 0; i < rgba.length; i += 4) if (!rgba[i + 3]) { rgba[i] = parseInt(sky.slice(1, 3), 16); rgba[i + 1] = parseInt(sky.slice(3, 5), 16); rgba[i + 2] = parseInt(sky.slice(5, 7), 16); rgba[i + 3] = 255; }
   out(`docs/tileset-${theme}.png`, encodePNG(atlas.w, atlas.h, rgba));
+}
+// the spinning coin on its own: an 8-frame strip at game size, and a 4x copy to look at
+{
+  const strip = new Img(COIN_FRAMES * TILE, TILE);
+  for (let f = 0; f < COIN_FRAMES; f++) strip.blit(ts.tiles[ts.names[`coin_${f}`]].img, f * TILE, 0);
+  const rgba = toRGBA(strip, 'meadow'), Z = 4, big = new Uint8Array(strip.w * Z * strip.h * Z * 4);
+  for (let y = 0; y < strip.h * Z; y++) for (let x = 0; x < strip.w * Z; x++) for (let k = 0; k < 4; k++) big[(y * strip.w * Z + x) * 4 + k] = rgba[((y / Z | 0) * strip.w + (x / Z | 0)) * 4 + k];
+  out('assets/coin-sheet.png', encodePNG(strip.w, strip.h, rgba));
+  out('docs/coin-sheet.png', encodePNG(strip.w * Z, strip.h * Z, big));
 }
 // parallax backgrounds: one sheet per theme (layers stacked top to bottom) plus the scroll table
 const bgMeta = {};

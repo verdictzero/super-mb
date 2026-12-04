@@ -9,6 +9,7 @@ import { Sim, PHYS } from '../engine/sim.js';
 import { Bot } from '../engine/bot.js';
 import { TILE as T } from '../core/units.js';
 import { buildProps } from '../tileset/props.js';
+import { COIN_FRAMES } from '../tileset/art.js';
 import { CRT } from './crt.js';
 import { HEAD } from './head.js';
 import { LOGO } from './logo.js';
@@ -61,7 +62,7 @@ const overlay = (() => {
   return canvasFrom(atlasIdx.w, atlasIdx.h, rgba);
 })();
 
-const state = { level: null, sim: null, bot: new Bot(), useBot: true, showCol: false, sheetTheme: 'meadow', cam: { x: 0, y: 0 }, wait: 0, idle: 0, keys: {}, phase: 'intro', phaseT: 0, score: 0, time: 0, tally: null, example: 0, genSerial: 0, nextReq: null, loadingNext: false };
+const state = { level: null, sim: null, bot: new Bot(), useBot: true, showCol: false, sheetTheme: 'meadow', cam: { x: 0, y: 0 }, wait: 0, idle: 0, keys: {}, phase: 'intro', phaseT: 0, score: 0, funding: 0, time: 0, tally: null, example: 0, genSerial: 0, nextReq: null, loadingNext: false };
 const game = $('game'), g = game.getContext('2d');
 // The canvas is K times the logical view: pixel art is scaled up crisply, while the player's
 // photo and sphere are drawn smooth at the full resolution.
@@ -71,6 +72,7 @@ const headImg = new Image(); headImg.src = HEAD;
 const logoImg = new Image(); logoImg.src = LOGO;
 
 function load(level) {
+  if (state.sim && state.sim.p.won) state.funding += state.sim.p.gems; // this act's funding joins the running total
   state.level = level; state.sim = new Sim(ts, level); state.bot = new Bot(); state.wait = 0; parts.length = 0; trail.length = 0;
   startAct();
   const p = state.sim.p;
@@ -214,12 +216,13 @@ function draw() {
       for (let y = -T; y < ext; y += T) drawTile(sheet, ts.names.crusher_rod, o.x - cx + T / 2, o.y - cy + Math.min(y, ext - T));
       drawTile(sheet, ts.names.crusher_head_0_0, o.x - cx, o.y - cy + ext - T); drawTile(sheet, ts.names.crusher_head_1_0, o.x - cx + T, o.y - cy + ext - T);
     }
-    if (name) drawTile(sheet, ts.names[name], Math.round(o.x) - cx, o.y - cy + (o.type === 'gem' ? Math.round((T / 16) * Math.sin(sim.frame / 12 + o.x / T)) : 0));
+    if (o.type === 'gem') name = `coin_${coinFrame(o.x / T)}`; // spinning, each a little behind its neighbour
+    if (name) drawTile(sheet, ts.names[name], Math.round(o.x) - cx, o.y - cy);
   }
   if (!p.dead && state.phase !== 'title') drawPlayer(p, cx, cy);
   for (const q of parts) {
     g.globalAlpha = Math.min(1, (q.life / q.max) * 1.6);
-    if (q.gem) drawTile(sheet, ts.names.gem, Math.round(q.x) - cx - T / 2, Math.round(q.y) - cy - T / 2);
+    if (q.gem) drawTile(sheet, ts.names[`coin_${coinFrame(0, 2)}`], Math.round(q.x) - cx - T / 2, Math.round(q.y) - cy - T / 2);
     else { g.fillStyle = q.color; g.fillRect(Math.round(q.x - q.size / 2) - cx, Math.round(q.y - q.size / 2) - cy, q.size, q.size); }
   }
   g.globalAlpha = 1;
@@ -231,9 +234,10 @@ function draw() {
   if (state.phase === 'title') drawTitleScreen(state.phaseT);
   if (state.phase === 'intro') drawTitleCard(state.phaseT, state.level);
   if (state.phase === 'tally') drawTally(state.phaseT, state.level);
+  if (state.phase !== 'title') drawFunding(sheet, p);
   $('hudScore').textContent = state.score;
   $('hudTime').textContent = `${Math.floor(state.time / 3600)}:${String(Math.floor(state.time / 60) % 60).padStart(2, '0')}`;
-  $('hudGems').textContent = p.gems;
+  $('hudGems').textContent = p.gems; $('hudTotal').textContent = state.funding + p.gems;
   $('hudSpeed').textContent = (Math.abs(p.grounded ? p.gsp : Math.hypot(p.xsp, p.ysp)) * (16 / T)).toFixed(1);
   $('hudAngle').textContent = Math.round(p.ang);
   $('hudPath').textContent = p.path;
@@ -284,19 +288,27 @@ function drawTitleCard(t, level) {
   g.fillStyle = '#ff2fb4'; g.beginPath(); g.arc(ax, ay, 50, 0, 2 * Math.PI); g.fill();
   label('ACT', ax, ay - 14, 20, '#39ff5a', 'center'); label(String(level.act || 1), ax, ay + 34, 50, '#fff', 'center');
 }
+const coinFrame = (phase = 0, speed = 5) => ((Math.floor((state.clock || 0) / speed + phase) % COIN_FRAMES) + COIN_FRAMES) % COIN_FRAMES;
+// Funding counters, top left: the running total across acts over this act's coins.
+function drawFunding(sheet, p) {
+  drawTile(sheet, ts.names[`coin_${coinFrame()}`], 20, 24); // kept clear of the CRT's curved corner
+  label('TOTAL FUNDING', 60, 40, 22, '#39ff5a'); label(String(state.funding + p.gems), 310, 40, 22, '#fff', 'right');
+  label('FUNDING', 60, 66, 22, '#ffd21e'); label(String(p.gems), 310, 66, 22, '#fff', 'right');
+}
 // Score tally: heading and rows slide in, then the bonuses drain into the total.
 function drawTally(t, level) {
   const y = state.tally, row = (i) => ease((t - 30 - i * 10) / 22);
   const hx = (1 - ease(t / 24)) * VW;
-  g.fillStyle = `rgba(20,10,46,${0.5 * ease(t / 24)})`; g.fillRect(0, 70, VW, 300); // dim the scene behind the figures
+  g.fillStyle = `rgba(20,10,46,${0.5 * ease(t / 24)})`; g.fillRect(0, 70, VW, 350); // dim the scene behind the figures
   label('YOU', VW / 2 - 150 - hx, 118, 40, '#ffd21e', 'center'); label('GOT THROUGH', VW / 2 + 60 + hx, 118, 40, '#fff', 'center');
   label(`${level.name.toUpperCase()} ZONE  ACT ${level.act || 1}`, VW / 2 - hx, 164, 30, '#fff', 'center');
-  [['TIME BONUS', y.time], ['GEM BONUS', y.gems], ['TOTAL', y.total]].forEach(([name, v], i) => {
-    const yy = 240 + i * 50 + (i === 2 ? 16 : 0), dx = (1 - row(i)) * VW;
-    label(name, 210 - dx, yy, 30, '#ffd21e'); label(String(v), 600 + dx, yy, 30, '#fff', 'right');
+  [['TIME BONUS', y.time], ['FUNDING BONUS', y.gems], ['SCORE', y.total], ['TOTAL FUNDING', state.funding + state.sim.p.gems]].forEach(([name, v], i) => {
+    const yy = 226 + i * 46 + (i >= 2 ? 12 : 0), dx = (1 - row(i)) * VW;
+    label(name, 210 - dx, yy, 30, i === 3 ? '#39ff5a' : '#ffd21e'); label(String(v), 600 + dx, yy, 30, '#fff', 'right');
   });
 }
 function tick() {
+  state.clock = (state.clock || 0) + 1;
   const { sim, keys } = state, p = sim.p;
   if (state.phase === 'title') { state.idle++; if (++state.phaseT > 420) leaveTitle(); return; }
   if (state.phase === 'intro') { state.idle++; if (++state.phaseT >= INTRO.out) state.phase = 'play'; return; }

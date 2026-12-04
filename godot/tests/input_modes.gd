@@ -110,6 +110,8 @@ func _initialize() -> void:
 	check("sound effects loaded", main.sfx.sounds.size() >= 30 and main.sfx.sounds.has("spin"))
 	# score tally: one press counts it all in, a second goes straight to the next act
 	var lv2: int = main.level_no
+	var bank: int = main.funding
+	main.sim.p.gems = 7
 	main.sim.p.won = true
 	await frames(5)
 	check("reaching the goal starts the tally", main.phase == "tally" and main.tally.done == 0)
@@ -121,6 +123,9 @@ func _initialize() -> void:
 	joy_button(JOY_BUTTON_A, false)
 	await frames(3)
 	check("a second press goes to the next level", main.level_no == lv2 + 1 and main.phase == "intro")
+	check("the act's funding carries into the total", main.funding == bank + 7 and int(main.sim.p.gems) == 0)
+	main.load_level(main.level_no)
+	check("restarting an unfinished act banks nothing", main.funding == bank + 7)
 	check("levels come as three acts of one zone", int(main.level.get("act", 0)) == 3 or int(main.level.get("act", 0)) == 1 + (lv2 + 1) % 3)
 
 	Input.joy_connection_changed.emit(0, true)

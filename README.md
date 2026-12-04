@@ -42,7 +42,7 @@ npm test
 
 - **Ground**: a full 47-tile "blob" autotile set, so any ground shape gets correct edges and corners.
 - **Blocks**: brick, bonus, used, hard (stairs), pipe (2x2, body repeats), bridge, jump-through planks, spikes.
-- **Objects and sprites**: gem, spring, booster (left/right), checkpoint lamp (off/on), goal pole and
+- **Objects and sprites**: spinning coin (8 frames, `coin_0`–`coin_7`; also on its own as `assets/coin-sheet.png`),  spring, booster (left/right), checkpoint lamp (off/on), goal pole and
   banner, player ball, walker enemy, hovering flyer enemy.
 - **Ceilings**: every downward-facing ground surface (cave roofs, the underside of floating decks and
   tunnels, the top of a loop's inside) gets its own crust in a per-theme colour, and stalactite /
@@ -143,7 +143,9 @@ keeps dropping) and `maze` (basements under every plateau and extra tiers).
 Generated levels get a zone name and an act number. The game opens on a title screen with the SUPER MATT BERNHARDT logo (`assets/logo.png`,
 supplied by the owner) over the first zone's scenery; any key, button or tap starts. Each act runs **title card -> play -> score
 tally**: a card with coloured bands and the zone name flies in and out before you can move, and at
-the goal the time bonus and gem bonus count into the total. Score comes from gems (10), enemies
+the goal the time bonus and funding bonus count into the score. Coins are **funding**: the HUD shows
+FUNDING (this act's coins) under TOTAL FUNDING (every finished act's coins plus this one's), and an
+act's funding joins the total when you finish it. Level data still calls the pickup a `gem`. Score comes from coins (10), enemies
 (100), bonus blocks (50) and bricks (10). Both screens are in the web demo and the Godot port.
 
 ## Player

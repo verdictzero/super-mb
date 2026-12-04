@@ -39,6 +39,8 @@ const INTRO_OUT := 142
 var phase := "intro"
 var phase_t := 0
 var score := 0
+var funding := 0 # coins banked from the acts already finished; this act's are in sim.p.gems
+var fund_hud: Control
 var play_time := 0
 var tally := {}
 var skip := false          # set by any key, button or tap during the tally
@@ -150,8 +152,12 @@ func _build_nodes() -> void:
 	mat_tube.set_shader_parameter("u_bloom", bv[0].get_texture())
 	crt_view.material = mat_tube
 	layer.add_child(crt_view)
+	fund_hud = Control.new() # TOTAL FUNDING over FUNDING, with a spinning coin
+	fund_hud.position = Vector2(12, 8)
+	fund_hud.draw.connect(_draw_funding)
+	layer.add_child(fund_hud)
 	hud = Label.new()
-	hud.position = Vector2(12, 8)
+	hud.position = Vector2(12, 78)
 	hud.add_theme_font_size_override("font_size", 16)
 	hud.add_theme_color_override("font_outline_color", Color.BLACK)
 	hud.add_theme_constant_override("outline_size", 6)
@@ -281,6 +287,8 @@ func _set_crt(on: bool) -> void:
 
 
 func load_level(n: int) -> void:
+	if sim != null and sim.p.won: # this act's funding joins the running total
+		funding += int(sim.p.gems)
 	level_no = posmod(n, level_index.size())
 	var info: Dictionary = level_index[level_no]
 	var raw: Dictionary = read_json("res://assets/levels/%s.json" % info["id"])
@@ -501,8 +509,13 @@ func _process(_delta: float) -> void:
 	_debug_shot()
 	var p: Dictionary = sim.p
 	hud.visible = phase != "title"
-	hud.text = "%s Zone, Act %d    score %d    time %d:%02d    gems %d    speed %.1f    path %s    %s%s" % [
-		level.get("name", ""), int(level.get("act", 1)), score, play_time / 3600, (play_time / 60) % 60, p.gems, absf(p.gsp if p.grounded else Vector2(p.xsp, p.ysp).length()) / 2.0, p.path,
+	fund_hud.visible = hud.visible
+	var tall := screen_size().y > screen_size().x # portrait: counters big enough to read across an arcade
+	fund_hud.scale = Vector2.ONE * (1.7 if tall else 1.0)
+	hud.position.y = 128.0 if tall else 78.0
+	fund_hud.queue_redraw()
+	hud.text = "%s Zone, Act %d    score %d    time %d:%02d    speed %.1f    path %s    %s%s" % [
+		level.get("name", ""), int(level.get("act", 1)), score, play_time / 3600, (play_time / 60) % 60, absf(p.gsp if p.grounded else Vector2(p.xsp, p.ysp).length()) / 2.0, p.path,
 		"bot playing" if use_bot else "",
 		"" if touch.shown or cabinet else ("\n(A) jump  (Down + A, let go) spin dash  (Start) retry  (L1/R1) level  (X) bot  (Y) CRT" if touch.mode == "pad" else "\n[Down + Space, let go] spin dash  [N/P] level  [B] bot  [C] CRT  [M] mask  [V] sound  [R] restart")]
 	if crt_on:
@@ -512,6 +525,31 @@ func _process(_delta: float) -> void:
 		mat_tube.set_shader_parameter("u_frame", crt_frame)
 		mat_tube.set_shader_parameter("u_degauss", minf(1.0, degauss))
 		mat_tube.set_shader_parameter("u_mask_type", float(mask_type))
+
+
+## which of the 8 coin frames to show; phase staggers neighbours
+func coin_frame(shift: float = 0.0, speed: float = 5.0) -> int:
+	return posmod(int(floor(clock / speed + shift)), 8) # the clock, so they keep turning behind the title and tally
+
+
+func _draw_funding() -> void:
+	var font := ThemeDB.fallback_font
+	var id := int(names.get("coin_%d" % coin_frame(), 0))
+	if id > 0:
+		fund_hud.draw_texture_rect_region(tiles_tex, Rect2(0, 6, 56, 56), Rect2(((id - 1) % 32) * 32, ((id - 1) / 32) * 32, 32, 32))
+	var rows := [["TOTAL FUNDING", funding + int(sim.p.gems), Color.html("#39ff5a")], ["FUNDING", int(sim.p.gems), Color.html("#ffd21e")]]
+	for i in rows.size():
+		var y := 28.0 + i * 32.0
+		for pass_no in 2: # outline, then fill
+			var o := 8 if pass_no == 0 else 0
+			var c: Color = Color(0.08, 0.04, 0.18) if pass_no == 0 else rows[i][2]
+			var cn: Color = Color(0.08, 0.04, 0.18) if pass_no == 0 else Color.WHITE
+			if pass_no == 0:
+				fund_hud.draw_string_outline(font, Vector2(66, y), rows[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 26, o, c)
+				fund_hud.draw_string_outline(font, Vector2(66, y), str(rows[i][1]), HORIZONTAL_ALIGNMENT_RIGHT, 330, 26, o, cn)
+			else:
+				fund_hud.draw_string(font, Vector2(66, y), rows[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 26, c)
+				fund_hud.draw_string(font, Vector2(66, y), str(rows[i][1]), HORIZONTAL_ALIGNMENT_RIGHT, 330, 26, cn)
 
 
 func _start_act() -> void:

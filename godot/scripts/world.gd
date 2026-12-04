@@ -108,7 +108,7 @@ func _draw() -> void:
 			continue
 		match o.type:
 			"gem":
-				_named(tex, "gem", pos + Vector2(0, roundf(2.0 * sin(sim.frame / 12.0 + o.x / TILE))))
+				_named(tex, "coin_%d" % main.coin_frame(o.x / TILE), pos) # spinning, each a little behind its neighbour
 			"spring":
 				_named(tex, "spring_hi" if float(o.get("power", 0)) > 10.0 else "spring", pos)
 			"booster":
@@ -138,7 +138,7 @@ func _draw() -> void:
 		var a := minf(1.0, (q.life / q.max_life) * 1.6)
 		if q.get("gem", false):
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-			_named(tex, "gem", Vector2(roundf(q.x) - cx - TILE / 2.0, roundf(q.y) - cy - TILE / 2.0))
+			_named(tex, "coin_%d" % main.coin_frame(0.0, 2.0), Vector2(roundf(q.x) - cx - TILE / 2.0, roundf(q.y) - cy - TILE / 2.0))
 		else:
 			var c: Color = q.color
 			c.a = a
@@ -218,16 +218,16 @@ func _tally(t: int, lvl: Dictionary) -> void:
 	var yellow := Color.html("#ffd21e")
 	var hx := (1.0 - _ease(t / 24.0)) * view.x
 	var oy := (view.y - 450.0) / 2.0 # centred on tall portrait screens
-	draw_rect(Rect2(0, 70 + oy, view.x, 300), Color(0.08, 0.04, 0.18, 0.5 * _ease(t / 24.0)))
+	draw_rect(Rect2(0, 70 + oy, view.x, 350), Color(0.08, 0.04, 0.18, 0.5 * _ease(t / 24.0)))
 	_label("YOU", view.x / 2.0 - 150 - hx, 118 + oy, 40, yellow, 1)
 	_label("GOT THROUGH", view.x / 2.0 + 60 + hx, 118 + oy, 40, Color.WHITE, 1)
 	_label("%s ZONE  ACT %d" % [String(lvl.get("name", "")).to_upper(), int(lvl.get("act", 1))], view.x / 2.0 - hx, 164 + oy, 30 if view.x > 640 else 24, Color.WHITE, 1)
-	var rows := [["TIME BONUS", y.time], ["GEM BONUS", y.gems], ["TOTAL", y.total]]
+	var rows := [["TIME BONUS", y.time], ["FUNDING BONUS", y.gems], ["SCORE", y.total], ["TOTAL FUNDING", main.funding + int(main.sim.p.gems)]]
 	for i in rows.size():
-		var yy := 240.0 + oy + i * 50 + (16 if i == 2 else 0)
+		var yy := 226.0 + oy + i * 46 + (12 if i >= 2 else 0)
 		var dx := (1.0 - _ease((t - 30 - i * 10) / 22.0)) * view.x
 		var half := minf(200.0, view.x / 2.0 - 30.0)
-		_label(rows[i][0], view.x / 2.0 - half - dx, yy, 30, yellow)
+		_label(rows[i][0], view.x / 2.0 - half - dx, yy, 30 if view.x > 640 else 26, Color.html("#39ff5a") if i == 3 else yellow)
 		_label(str(int(rows[i][1])), view.x / 2.0 + half + dx, yy, 30, Color.WHITE, 2)
 
 

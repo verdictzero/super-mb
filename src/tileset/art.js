@@ -85,13 +85,34 @@ function booster() { // points right; flipped for left
   t.art(8, 11, chev, { '#': P.yellow }).art(9, 11, chev, { '#': P.yellow });
   return t;
 }
-function gem() {
-  const t = T();
-  t.poly([[5.5, 1.5], [9.5, 1.5], [13.5, 5.5], [13.5, 7.5], [7.5, 13.8], [1.5, 7.5], [1.5, 5.5]], P.ink);
-  t.poly([[6, 2.6], [9, 2.6], [12.4, 6], [12.4, 7.2], [7.5, 12.3], [2.6, 7.2], [2.6, 6]], P.gem);
-  t.poly([[6, 2.6], [7.5, 2.6], [5.5, 7], [2.6, 7], [2.6, 6]], P.gemL);
-  t.poly([[9.5, 7], [12.4, 7], [7.5, 12.3], [7.5, 10]], P.gemD);
-  return t;
+// Spinning coin: 8 frames of half a turn (heads for the first four, tails after), drawn as a
+// squashed disc with its edge showing on the trailing side. COIN_FRAMES consecutive tiles.
+export const COIN_FRAMES = 8;
+const COIN_FACE = {
+  heads: ['..#..', '.####', '#.#..', '#.#..', '.###.', '..#.#', '..#.#', '####.', '..#..'], // $
+  tails: ['.....', '#...#', '##.##', '#.#.#', '#.#.#', '#...#', '#...#', '#...#', '.....'], // M
+};
+function coin(f) {
+  const a = (f * Math.PI) / COIN_FRAMES, c = Math.cos(a), sn = Math.sin(a), side = c >= 0 ? 1 : -1;
+  const R = 5.7, rx = Math.max(0.45, R * Math.abs(c)), k = 0.95 * sn * side; // face shifts one way, the edge the other
+  const cx = 7.5, cy = 7.5, fx = cx - k, bx = cx + k;
+  const inE = (x, y, ex, r, grow = 0) => ((x - ex) / (r + grow)) ** 2 + ((y - cy) / (R + grow)) ** 2 <= 1;
+  const body = (x, y, grow) => inE(x, y, fx, rx, grow) || inE(x, y, bx, rx, grow) || (Math.abs(y - cy) <= R + grow && x >= Math.min(fx, bx) && x <= Math.max(fx, bx) && ((y - cy) / (R + grow)) ** 2 <= 1);
+  const art = COIN_FACE[side > 0 ? 'heads' : 'tails'];
+  return T().map((x, y) => {
+    if (!body(x, y, 1)) return undefined;
+    if (!body(x, y, 0)) return P.ink;
+    if (!inE(x, y, fx, rx)) return (Math.floor(y * 1.5) & 1) ? P.goldD : P.orange; // milled edge
+    const nx = (x - fx) / rx, ny = (y - cy) / R, r2 = nx * nx + ny * ny;
+    const lit = -(nx + ny); // light from the upper left
+    if (r2 > 0.66) return lit > 0.75 ? P.white : lit > 0.1 ? P.goldL : lit < -0.6 ? P.goldD : P.gold; // raised rim
+    if (r2 > 0.52 && lit > 0.15) return P.orange; // groove inside it, in shadow on the lit side
+    if (Math.abs(c) > 0.3) { // stamped emblem, squashed with the face
+      const u = Math.floor(nx * R + 2.5), v = Math.floor(y - cy + 4.5);
+      if (art[v] && art[v][u] === '#') return P.goldD;
+    }
+    return P.gold;
+  });
 }
 function goal() { // pole sits left of centre so the pennant fits in the same column
   const shaft = (t, y) => t.rect(4, y, 2, 16 - y, P.steel).vline(4, y, 16 - y, P.steelL).vline(3, y, 16 - y, P.ink).vline(6, y, 16 - y, P.ink);
@@ -236,7 +257,8 @@ export function handTiles() {
   const bo = booster();
   add('booster_r', bo, { kind: 'object' });
   add('booster_l', bo.flipX(), { kind: 'object' });
-  add('gem', gem(), { kind: 'object' });
+  for (let f = 0; f < COIN_FRAMES; f++) add(`coin_${f}`, coin(f), { kind: 'object' });
+  add('gem', coin(0), { kind: 'object' }); // alias: the pickup is still called a gem in level data
   const g = goal();
   add('goal_top', g.top, { kind: 'decor' }); add('goal_pole', g.pole, { kind: 'decor' });
   add('hero', hero(false), { kind: 'sprite' }); add('hero_roll', hero(true), { kind: 'sprite' });
