@@ -178,6 +178,12 @@ func _draw() -> void:
 					_sega("spark_%d" % mini(3, int(done * 4.0)), q.x - cx, q.y - cy + 16.0)
 				"pts":
 					_sega("pts_100", q.x - cx, q.y - cy)
+		elif q.has("spin"): # confetti: a paper rectangle that turns and flips as it falls
+			var cc: Color = q.color
+			cc.a = a
+			draw_set_transform(Vector2(q.x - cx, q.y - cy), q.turn, Vector2(1.0, cos(q.turn * 2.3)))
+			draw_rect(Rect2(-q.size / 2.0, -q.size * 0.3, q.size, q.size * 0.6), cc)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		elif q.get("gem", false):
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			_named(tex, "coin_%d" % main.coin_frame(0.0, 2.0), Vector2(roundf(q.x) - cx - TILE / 2.0, roundf(q.y) - cy - TILE / 2.0))
@@ -187,6 +193,7 @@ func _draw() -> void:
 			draw_rect(Rect2(roundf(q.x - q.size / 2.0) - cx, roundf(q.y - q.size / 2.0) - cy, q.size, q.size), c)
 
 
+	_water(cx, cy, theme["colors"])
 	if p.dead:
 		draw_rect(Rect2(0, view.y / 2.0 - TILE, view.x, 2 * TILE), Color(0.1, 0.09, 0.19, 0.55))
 		_label("TRY AGAIN", view.x / 2.0, view.y / 2.0 + 12, 34, Color.WHITE, 1)
@@ -254,6 +261,40 @@ func _title_card(t: int, lvl: Dictionary) -> void:
 	draw_circle(Vector2(ax, ay), 50, pink)
 	_label("ACT", ax, ay - 14, 20, green, 1)
 	_label(str(int(lvl.get("act", 1))), ax, ay + 34, 50, Color.WHITE, 1)
+
+
+## Water along the bottom of the level: a see-through body with a rolling surface, drawn over
+## the scenery so whatever is down there looks submerged.
+func _water(cx: float, cy: float, colors: Dictionary) -> void:
+	var top: float = main.water_y - cy
+	if top > view.y + 12.0:
+		return
+	var t: float = main.clock
+	var body := Color.html(colors["bgWater"])
+	var deep := Color.html(colors["bgWaterD"])
+	var light := Color.html(colors["bgWaterL"])
+	var crest := PackedVector2Array()
+	var x := -8.0
+	while x <= view.x + 8.0:
+		var wx := x + cx
+		crest.append(Vector2(x, top + sin(wx / 46.0 + t / 22.0) * 5.0 + sin(wx / 19.0 - t / 13.0) * 2.5))
+		x += 8.0
+	var shape := crest.duplicate()
+	shape.append(Vector2(view.x + 8.0, view.y + 4.0))
+	shape.append(Vector2(-8.0, view.y + 4.0))
+	draw_colored_polygon(shape, Color(body, 0.58))
+	draw_rect(Rect2(0, top + 44.0, view.x, maxf(0.0, view.y - top - 44.0)), Color(deep, 0.38)) # darker further down
+	for band in 3: # light rippling under the surface
+		var by := top + 14.0 + band * 13.0
+		var bx := -fposmod(cx * (0.9 - band * 0.2) + t * (0.6 + band * 0.3), 96.0)
+		while bx < view.x:
+			draw_rect(Rect2(bx + band * 31.0, by + sin((bx + cx) / 40.0 + t / 18.0) * 2.0, 34.0 - band * 8.0, 2.0), Color(light, 0.35 - band * 0.08))
+			bx += 96.0
+	draw_polyline(crest, Color(light, 0.95), 3.0)
+	var foam := PackedVector2Array()
+	for pt in crest:
+		foam.append(pt + Vector2(0, -2.0))
+	draw_polyline(foam, Color(1, 1, 1, 0.7), 1.5)
 
 
 ## Score tally: heading and rows slide in, then the bonuses drain into the total.

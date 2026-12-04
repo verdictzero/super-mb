@@ -170,6 +170,13 @@ A run is an arcade session, not an endless loop:
 
 The web demo has the coins and funding counters but not these run rules.
 
+### Water and confetti (Godot port)
+
+- **Water** lies along the bottom of every level: the surface sits two and a half tiles under the
+  level's lowest floor, so the lowest pits are full of it, with a rolling surface in the zone's
+  water colours. Falling in makes a splash; it is scenery, and the pit still kills as before.
+- **Dying** bursts the player into paper confetti.
+
 ### Owner-supplied sprites and music (Godot port)
 
 - **Sprite pack** (`godot/assets/sega/`): two enemies (a walking ladybird and a flying hover-bot),

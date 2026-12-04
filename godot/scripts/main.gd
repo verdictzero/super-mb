@@ -107,6 +107,9 @@ var touch: Node2D
 var title_view: Node2D
 var sfx: Node
 var _was_dead := false
+var water_y := 0.0 # world y of the water's surface: a little below the level's lowest floor
+var _last_y := 0.0
+const CONFETTI := ["ff2fb4", "39ff5a", "12b8ff", "ffd21e", "ffffff", "ff8a1a", "b050f0"]
 var _was_won := false
 # which sound each simulation event plays (see assets/sfx/SOURCE.txt for what each file is)
 const EVENT_SOUNDS := {
@@ -367,6 +370,20 @@ func load_level(n: int) -> void:
 	for tile_name in cells:
 		if sega.has(cells[tile_name][0]) and names.has(tile_name):
 			tile_art[int(names[tile_name])] = cells[tile_name]
+	# water: find the lowest floor (the top of the bottom-most ground in any column) and sit the
+	# surface two and a half tiles under it, so the lowest pits are full of water
+	var lw := int(level["width"])
+	var lh := int(level["height"])
+	var terrain: PackedInt32Array = level["terrain"]
+	var lowest := 0
+	for x in lw:
+		var y := lh - 1
+		while y >= 0 and terrain[y * lw + x] == 0:
+			y -= 1
+		while y > 0 and terrain[(y - 1) * lw + x] != 0:
+			y -= 1
+		lowest = maxi(lowest, y)
+	water_y = minf(lowest + 2.5, lh - 1.5) * TILE
 	sim = Sim.new()
 	sim.setup({"tiles": tiles, "names": names}, level)
 	bot = Bot.new()
@@ -874,12 +891,28 @@ func _burst(x: float, y: float, n: int, color: Color, speed: float, life: int = 
 		parts.append({"x": x, "y": y, "vx": cos(a) * v, "vy": sin(a) * v, "g": grav, "life": float(life), "max_life": float(life), "size": size, "color": color})
 
 
+## the player bursts into paper confetti
+func _confetti(x: float, y: float) -> void:
+	for i in 150:
+		var a := randf() * TAU
+		var v := 3.0 + randf() * 11.0
+		var life := 50.0 + randf() * 40.0
+		parts.append({"x": x, "y": y, "vx": cos(a) * v, "vy": sin(a) * v - 4.0, "g": 0.3, "life": life, "max_life": life,
+			"size": 9.0 + randf() * 10.0, "color": Color.html(CONFETTI[randi() % CONFETTI.size()]), "spin": randf_range(-0.4, 0.4), "turn": randf() * TAU})
+
+
 func _effects() -> void:
 	var p: Dictionary = sim.p
 	var col: Dictionary = theme["colors"]
 	# squash and stretch: one springy value; positive stretches along an axis, negative squashes
 	if p.dead and not _was_dead:
 		sfx.play("death_spikes" if p.why == "spikes" else "death")
+		_confetti(p.x, p.y)
+	if _last_y < water_y and p.y >= water_y and not p.won: # into the water
+		sfx.play("water")
+		_burst(p.x, water_y, 16, Color.html(col["bgWaterL"]), 9.0, 30, 6.0, true, 0.45)
+		_burst(p.x, water_y, 8, Color.WHITE, 6.0, 24, 4.0, true, 0.45)
+	_last_y = p.y
 	if p.won and not _was_won:
 		sfx.play("special_ring")
 	_was_dead = p.dead
@@ -953,6 +986,10 @@ func _effects() -> void:
 		q.x += q.vx
 		q.y += q.vy
 		q.vy += q.g
+		if q.has("spin"): # confetti: air drag, a slow fall, and a tumble
+			q.vx *= 0.96
+			q.vy = minf(q.vy * 0.97, 3.2)
+			q.turn += q.spin
 		q.life -= 1.0
 		if q.life <= 0.0:
 			parts.remove_at(i)
@@ -987,6 +1024,9 @@ func _debug_shot() -> void:
 			run_clean = true
 			scores.persist = false
 			_game_over("OUT OF TIME")
+	if _shot_args.has("die") and clock >= int(_shot_args["die"]): # --die=<frame>: kill the player then
+		_shot_args.erase("die")
+		sim._die("test")
 	if _shot_args.has("shot") and clock >= int(_shot_args.get("frames", "240")):
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(_shot_args["shot"])
