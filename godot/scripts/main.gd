@@ -123,7 +123,8 @@ var console: Node2D
 # is beaten: roll or spin dash into it, land on it from above, or hit it at speed.
 const BOSS_R := 2.6 * Sim.R # the ball; with the hat over it the boss stands about four players tall and wide
 const BOSS_HP := 6
-const BOSS_END := 150 # frames from the last hit to the act being won
+const BOSS_BLOW := 96  # frames of explosions, whitening, before it blows apart
+const BOSS_END := 200 # frames from the last hit to the act being won
 const ARENA := 30   # tiles of flat ground the boss is fought on
 var boss = null # {x, y, vx, vy, hp, flash, ang, x0, x1, home, goal, awake, dead_t, grounded}, or null
 var hat_tex: Texture2D
@@ -1011,9 +1012,23 @@ func _boss_tick() -> void:
 	if boss.hp <= 0: # going up in a string of explosions
 		if boss.dead_t < BOSS_END:
 			boss.dead_t += 1
-			if boss.dead_t % 6 == 0 and boss.dead_t < 96:
-				var at := Vector2(boss.x + randf_range(-1.0, 1.0) * BOSS_R, boss.y + randf_range(-1.0, 1.0) * BOSS_R)
+			if boss.dead_t < BOSS_BLOW and boss.dead_t % maxi(3, 9 - int(boss.dead_t) / 14) == 0: # explosions, quickening
+				var at := Vector2(boss.x + randf_range(-1.2, 1.2) * BOSS_R, boss.y + randf_range(-1.6, 1.0) * BOSS_R)
 				sim.events.append({"type": "bop", "x": at.x, "y": at.y})
+			if boss.dead_t == BOSS_BLOW: # it blows apart: plates, rim and rivets, and the hat sent spinning
+				sfx.play("slam")
+				sfx.play("collapse")
+				_burst(boss.x, boss.y, 40, Color.WHITE, 16.0, 30, 9.0)
+				_burst(boss.x, boss.y, 24, Color.html("#ffd21e"), 11.0, 36, 7.0)
+				for i in 46:
+					var a := randf() * TAU
+					var v := 4.0 + randf() * 13.0
+					var life := 70.0 + randf() * 50.0
+					parts.append({"x": boss.x + cos(a) * BOSS_R * 0.5, "y": boss.y + sin(a) * BOSS_R * 0.5, "vx": cos(a) * v, "vy": sin(a) * v - 6.0, "g": 0.45,
+						"life": life, "max_life": life, "size": 8.0 + randf() * 20.0, "color": Color.html(["8a94b8", "5d668f", "c8d0f0", "ffd21e", "14092e"][i % 5]),
+						"rot": randf() * TAU, "rotv": randf_range(-0.35, 0.35), "debris": true})
+				parts.append({"x": boss.x, "y": boss.y - BOSS_R, "vx": randf_range(-2.0, 2.0), "vy": -15.0, "g": 0.32, "life": 150.0, "max_life": 150.0,
+					"size": 1.0, "color": Color.WHITE, "rot": 0.0, "rotv": 0.17, "hat": true})
 			if boss.dead_t == BOSS_END and not p.dead: # beaten: the act is won, as at a flag
 				p.won = true
 		return
@@ -1426,6 +1441,8 @@ func _effects() -> void:
 		q.x += q.vx
 		q.y += q.vy
 		q.vy += q.g
+		if q.has("rotv"): # debris tumbles
+			q.rot += q.rotv
 		if q.has("spin"): # confetti: air drag, a slow fall, and a tumble
 			q.vx *= 0.96
 			q.vy = minf(q.vy * 0.97, 3.2)
@@ -1478,6 +1495,10 @@ func _debug_shot() -> void:
 			_shot_args["console"] = str(Engine.get_process_frames() + 12)
 		elif Engine.get_process_frames() >= int(_shot_args["console"]):
 			_shot_args["frames"] = "0"
+	if _shot_args.has("bosskill") and clock >= int(_shot_args["bosskill"]) and boss != null: # --bosskill=<frame>: the boss dies then
+		_shot_args.erase("bosskill")
+		boss.awake = true
+		boss.hp = 0
 	if _shot_args.has("die") and clock >= int(_shot_args["die"]): # --die=<frame>: kill the player then
 		_shot_args.erase("die")
 		sim._die("test")

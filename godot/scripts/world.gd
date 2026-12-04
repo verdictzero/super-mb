@@ -208,6 +208,18 @@ func _draw() -> void:
 					_sega("spark_%d" % mini(3, int(done * 4.0)), q.x - cx, q.y - cy + 16.0)
 				"pts":
 					_sega("pts_100", q.x - cx, q.y - cy)
+		elif q.get("hat", false): # the boss's hat, sent spinning
+			if main.hat_tex != null:
+				var tw := float(main.hat_tex.get_width()) * 2.0
+				var th := float(main.hat_tex.get_height()) * 2.0
+				draw_set_transform(Vector2(q.x - cx, q.y - cy), q.rot, Vector2.ONE)
+				draw_texture_rect(main.hat_tex, Rect2(-tw / 2.0, -th / 2.0, tw, th), false, Color(1, 1, 1, minf(1.0, a * 3.0)))
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		elif q.get("debris", false): # a broken plate: dark edge, flat face, turning as it flies
+			draw_set_transform(Vector2(q.x - cx, q.y - cy), q.rot, Vector2.ONE)
+			draw_rect(Rect2(-q.size / 2.0 - 2.0, -q.size * 0.35 - 2.0, q.size + 4.0, q.size * 0.7 + 4.0), Color(0.08, 0.04, 0.18, minf(1.0, a * 3.0)))
+			draw_rect(Rect2(-q.size / 2.0, -q.size * 0.35, q.size, q.size * 0.7), Color(q.color, minf(1.0, a * 3.0)))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		elif q.has("spin"): # confetti: a paper rectangle that turns and flips as it falls
 			var cc: Color = q.color
 			cc.a = a
@@ -349,10 +361,12 @@ func _boss(b: Dictionary, cx: float, cy: float) -> void:
 		return
 	var ink := Color(0.08, 0.04, 0.18)
 	var t: float = main.clock
+	var white := 0.0 # dying: it shakes harder and burns white, then is gone (the debris is particles)
 	if int(b.hp) <= 0:
-		if int(b.dead_t) >= 96:
+		if int(b.dead_t) >= main.BOSS_BLOW:
 			return
-		at += Vector2(randf_range(-4, 4), randf_range(-4, 4))
+		white = float(b.dead_t) / main.BOSS_BLOW
+		at += Vector2(randf_range(-1, 1), randf_range(-1, 1)) * (3.0 + white * 7.0)
 	draw_set_transform(at + Vector2(0, r - 4.0), 0.0, Vector2(1.0, 0.16))
 	draw_circle(Vector2.ZERO, r * 0.95, Color(0, 0, 0, 0.3) if b.grounded else Color(0, 0, 0, 0.0))
 	draw_set_transform(at, float(b.ang), Vector2.ONE)
@@ -374,14 +388,16 @@ func _boss(b: Dictionary, cx: float, cy: float) -> void:
 	draw_circle(Vector2.ZERO, r * 0.1, Color.html("#c8d0f0"))
 	draw_set_transform(at, 0.0, Vector2.ONE)
 	draw_arc(Vector2.ZERO, r - 30.0, -2.6, -1.7, 16, Color(1, 1, 1, 0.55), 6.0) # glint: does not turn
-	if int(b.flash) > 0 and (int(b.flash) / 3) % 2 == 0: # hit: it flashes white
+	if int(b.flash) > 0 and (int(b.flash) / 3) % 2 == 0 and white == 0.0: # hit: it flashes white
 		draw_circle(Vector2.ZERO, r, Color(1, 1, 1, 0.7))
+	if white > 0.0:
+		draw_circle(Vector2.ZERO, r, Color(1, 1, 1, minf(1.0, white * 1.15) if (int(b.dead_t) / 2) % 2 == 0 else white * 0.7))
 	# the hat, drawn over the ball and pulled well down, so the ball sits up inside it
 	if main.hat_tex != null:
 		var hw := float(main.hat_tex.get_width()) * 2.0
 		var hh := float(main.hat_tex.get_height()) * 2.0
 		draw_set_transform(at + Vector2(0, -r * 0.2), sin(t / 11.0) * 0.06 + float(b.vx) * 0.012, Vector2(-1.0 if float(b.vx) > 0.0 else 1.0, 1.0))
-		draw_texture_rect(main.hat_tex, Rect2(-hw / 2.0, -hh, hw, hh), false)
+		draw_texture_rect(main.hat_tex, Rect2(-hw / 2.0, -hh, hw, hh), false, Color(1.0 + white * 9.0, 1.0 + white * 9.0, 1.0 + white * 9.0))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if b.awake and int(b.hp) > 0: # its health, along the bottom of the screen
 		var font := ThemeDB.fallback_font

@@ -283,6 +283,25 @@ func _initialize() -> void:
 	boss.awake = true
 	main._boss_tick()
 	check("walking into the boss hurts", main.sim.p.dead and int(boss.hp) == main.BOSS_HP)
+	main.load_level(main.level_no)
+	main.phase = "play"
+	boss = main.boss
+	boss.awake = true
+	main.sim.p.x = boss.x0 + 64.0
+	main.sim.p.y = -4000.0 # well out of its way
+	var turns := 0
+	var lo := 1e9
+	var hi := -1e9
+	var was: float = boss.vx
+	for i in 1500:
+		main._boss_tick()
+		if signf(boss.vx) != signf(was):
+			turns += 1
+		was = boss.vx
+		lo = minf(lo, boss.x)
+		hi = maxf(hi, boss.x)
+	var span: Dictionary = main.level["arena"]
+	check("the boss rolls back and forth across its arena", turns >= 4 and lo >= span.x0 and hi <= span.x1 and hi - lo > 14 * 32 and boss.grounded and absf(boss.y + main.BOSS_R - span.floor) < 6.0)
 	main._to_title()
 	main._start_run()
 	main.phase = "play"
