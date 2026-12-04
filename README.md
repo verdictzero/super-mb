@@ -276,6 +276,11 @@ and when the player is within fifteen tiles puts its arm out and fires a slow ba
 the ground about every two seconds (`_mech_tick`). A shot hits like an enemy and dies on walls.
 Every walker's sprite is mirrored to the way it faces.
 
+**One look.** The robots and the scrap go through the same pass as the older sprite packs: each
+is redrawn in the zone's own eighteen colours with the game's ink outline, so sprites from
+different games share one palette, and all are drawn at the same two screen pixels per pixel.
+Only the explosions and the points keep their own colours.
+
 **Enemy gallery.** `/level gallery` (or `/gallery`) in the debug console loads an endless, dead
 flat run through the current zone with one of every enemy in turn, over and over. Nothing can
 hurt the player there and the clocks stand still; `/level <n>` leaves it. A new enemy is added to

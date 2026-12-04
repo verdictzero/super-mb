@@ -53,6 +53,9 @@ const BOSS_MUSIC := ["boss_1", "boss_2", "boss_3"]
 const TITLE_MUSIC := "title"
 var music: AudioStreamPlayer
 var music_track := ""
+# Every pack sprite outside KEEP is redrawn in the zone's own 18 colours with the game's ink
+# outline (_match_sprite), and drawn at two screen pixels to the pixel: that is what makes art
+# from different games sit together.
 # Optional sprite packs (godot/assets/sega and godot/assets/smw): when one is there, its sprites
 # replace the game's own art for those things. sega maps a sprite name to [x, y, w, h, texture].
 const PACKS := ["sega", "smw", "mgz", "blast", "debris", "bots"]
@@ -60,7 +63,7 @@ const PACKS := ["sega", "smw", "mgz", "blast", "debris", "bots"]
 # and 0-1 of a flyer are the older ones): [sprite, frames, frames of game time per frame, zoom].
 # They come in over the zones, in this order: two more walkers and one more flyer each zone.
 const WALK_BOTS := [["helmet", 4, 8, 2.0], ["turtle", 6, 6, 2.0], ["gunner", 4, 8, 2.0], ["shell", 4, 14, 2.0], ["tank", 2, 6, 2.0],
-	["drilltank", 2, 4, 2.0], ["mech", 4, 12, 1.5]]
+	["drilltank", 2, 4, 2.0], ["mech", 4, 12, 2.0]]
 const FLY_BOTS := [["dragonfly", 4, 2, 2.0], ["batbot", 6, 5, 2.0], ["clawbot", 4, 6, 2.0], ["saucer", 4, 4, 2.0]]
 const SCRAPS := 64 # broken machine parts in the debris pack: scrap_0 .. scrap_63
 const BLAST_FRAMES := {"blast_m": 24, "blast_b": 24, "blast_h": 23, "blast_g": 21, "blast_G": 24, "blast_f": 24, "blast_fire": 12}
@@ -78,7 +81,7 @@ const RAMPS := {
 	"used_block": ["ink", "brickD", "brick", "brickL"], "log": ["ink", "woodD", "wood", "woodL"],
 	"spikes": ["steelD", "steel", "steelL", "white"],
 }
-const KEEP := ["game_over", "time_over", "pts_", "blast_", "scrap_", "bot_"]
+const KEEP := ["game_over", "time_over", "pts_", "blast_"]
 const SPRITE_SLOTS := ["ink", "white", "goldD", "gold", "goldL", "redD", "red", "steelD", "steel", "steelL", "foeD", "foe", "foeL", "yellow", "orange", "heroD", "hero", "heroL"]
 # a run: every act has a clock and a funding goal, and the whole run is capped (RUN_CAP frames)
 const RUN_CAP := 600 * 60
@@ -1142,7 +1145,7 @@ func _mech_tick() -> void:
 			o.ft += 1
 		o["aim"] = int(o.ft) >= MECH_CYCLE - MECH_AIM
 		if int(o.ft) == MECH_CYCLE - MECH_AIM / 2:
-			var muzzle := Vector2(o.x + half + float(o.face) * 50.0, o.y + TILE - 27.0)
+			var muzzle := Vector2(o.x + half + float(o.face) * 66.0, o.y + TILE - 36.0)
 			shots.append({"x": muzzle.x, "y": muzzle.y, "vx": float(o.face) * SHOT_SPEED, "life": 150})
 			_burst(muzzle.x, muzzle.y, 6, Color.html("#9ff4ff"), 4.0, 10, 3.0)
 			sfx.play("fireball", 1.2)
@@ -1271,7 +1274,7 @@ func _boss_tick() -> void:
 						_sprite_part("blast_fire", boss.x + randf_range(-2.6, 2.6) * BOSS_R, boss.y + BOSS_R, 70.0 + randf() * 40.0, 0.0, 2.0 + randf() * 2.0)
 				_burst(boss.x, boss.y, 40, Color.WHITE, 16.0, 30, 9.0)
 				_burst(boss.x, boss.y, 24, Color.html("#ffd21e"), 11.0, 36, 7.0)
-				_scrap(boss.x, boss.y, 40, 17.0, 3.0, BOSS_R * 0.5)
+				_scrap(boss.x, boss.y, 40, 17.0, 4.0, BOSS_R * 0.5)
 				for i in 18:
 					var a := randf() * TAU
 					var v := 4.0 + randf() * 13.0
@@ -1480,7 +1483,7 @@ func _scrap(x: float, y: float, count: int, speed: float, zoom: float, spread: f
 		var v := speed * (0.35 + randf() * 0.65)
 		var life := 60.0 + randf() * 50.0
 		parts.append({"x": x + cos(a) * spread, "y": y + sin(a) * spread, "vx": cos(a) * v, "vy": sin(a) * v * 0.8 - speed * 0.45, "g": 0.42,
-			"life": life, "max_life": life, "size": zoom * (0.75 + randf() * 0.5), "color": Color.WHITE,
+			"life": life, "max_life": life, "size": zoom if zoom <= 2.0 or i % 2 == 0 else 2.0, "color": Color.WHITE, # whole pixels only, like every sprite
 			"rot": randf() * TAU, "rotv": randf_range(-0.4, 0.4), "scrap": randi() % SCRAPS, "hops": 3})
 
 
@@ -1671,7 +1674,7 @@ func _effects() -> void:
 					else:
 						_sprite_part("boom", e.x, e.y, 20.0, 0.0)
 					_sprite_part("pts", e.x, e.y - 20.0, 44.0, -1.6)
-				_scrap(e.x, e.y, 6, 7.0, 1.5)
+				_scrap(e.x, e.y, 6, 7.0, 2.0)
 			"gem":
 				if not sega.has("spark_0"):
 					_burst(e.x, e.y, 6, Color.html(col["gemL"]), 4.4, 18)

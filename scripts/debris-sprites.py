@@ -15,7 +15,7 @@ import os
 import sys
 from PIL import Image, ImageEnhance
 
-CELL, COLS, SIZE, COLOURS = 128, 8, 20, 5
+CELL, COLS, SIZE, COLOURS = 128, 8, 14, 4
 INK = (20, 10, 46, 255)
 src = Image.open(sys.argv[1]).convert('RGBA')
 out_dir = os.path.join(os.path.dirname(__file__), '..', 'godot', 'assets', 'debris')

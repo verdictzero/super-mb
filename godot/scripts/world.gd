@@ -172,7 +172,7 @@ func _draw() -> void:
 			"walker":
 				var kind := int(o.get("look", int(o.y0 / TILE) % 3)) # which enemy this walker looks like, by the row it lives on
 				var left := float(o.get("vx", 0.0)) < 0.0
-				if kind == main.MECH_LOOK and o.has("ft") and _sega("bot_mech_%d" % ((2 + ((sim.frame >> 2) & 1)) if o.get("aim", false) else ((sim.frame >> 5) & 1)), pos.x + TILE / 2.0, pos.y + TILE, not left, 1.5):
+				if kind == main.MECH_LOOK and o.has("ft") and _sega("bot_mech_%d" % ((2 + ((sim.frame >> 2) & 1)) if o.get("aim", false) else ((sim.frame >> 5) & 1)), pos.x + TILE / 2.0, pos.y + TILE, not left):
 					pass # standing guard: arm down, or out to fire
 				elif kind >= 3 and kind - 3 < main.WALK_BOTS.size() and _bot(main.WALK_BOTS[kind - 3], pos.x + TILE / 2.0, pos.y + TILE, not left):
 					pass
