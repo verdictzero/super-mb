@@ -156,8 +156,8 @@ A run is an arcade session, not an endless loop:
   levels are built (`src/level/rules.js`): the goal is 40% of the coins the bot collected, rounded
   down to 5, and the clock is 2.5 times the bot's time, rounded up to 10 seconds (at least 45).
   The title card says "RAISE 105 IN 2:40"; the HUD shows `FUNDING 27 / 105` and the time left.
-- **Reach the flag with the goal met** and the act's funding is banked into TOTAL FUNDING.
-- **The run ends** when the act clock runs out, when you reach the flag short of the goal, or at
+- **Reach the flag**, with the goal met or not, and the act's funding is banked into TOTAL FUNDING.
+- **The run ends** when the act clock runs out, when the last life is lost, or at
   the closing bell: 10 minutes of play in total (`RUN_CAP` in `godot/scripts/main.gd`). Only banked
   funding counts.
 - **Leaderboard**: ten places, most funding first, the quicker run first on a tie. A run that
@@ -190,13 +190,32 @@ The web demo has the coins and funding counters but not these run rules.
   the spin builds, and stays hot while the roll is fast.
 - **Checkpoints** are striped posts with a lamp: blue until passed, then the lamp whirls round the
   top and flashes red and gold. Dying returns the player to the last one lit.
-- **Giant ring.** Each act has one, floating by the highest coin between 45% and 70% of the way
-  along. Touching it opens the bonus stage, once per act; the act and run clocks stop meanwhile.
+- **Giant rings.** A full act has three, each floating by the highest coin in its third of the
+  level (a short level has one). Touching one opens the bonus stage; the act and run clocks stop
+  meanwhile.
 - **Bonus stage** (`godot/scripts/bonus.gd`), the "Funding Round": seen from behind, the player runs
   without stopping over a little chequered globe (a 20 x 20 grid that wraps round, drawn wrapped
   over a sphere so the squares roll up over the horizon and the globe swings round on a turn). Left and right turn at the next square,
   jump hops over one. Coins are funding; red tape ends the round; so does the 40 second clock.
   Clearing every coin pays a $25M bonus. The speed creeps up as the round goes on.
+- **Running enemies down.** Hitting an enemy at 9 pixels a frame or more (`RAM` in `main.gd`)
+  destroys the enemy instead of hurting the player.
+- **Pipe rooms.** Every other pipe in an act has a bobbing arrow over it: stand on it and press
+  down to drop into a separate underground room of coins, built when entered, with a pipe at the
+  far end that leads back. What is collected comes back with the player; the clocks keep running.
+  The cave art is `godot/assets/underground/cave.png`, drawn by `scripts/underground-art.py`.
+- **The boss.** Every act 3 ends with THE RED HAT: a mechanical ball four times the player's size
+  wearing the owner's red hat (`godot/assets/boss/hat.png`, made by `scripts/hat-sprite.py`). It
+  rolls up and down the last 27 tiles before the flag, faster with each hit, and hops once hurt.
+  Roll or spin dash into it, land on it from above, or hit it at speed: six hits beat it, it bursts
+  into 20 coins, and only then does the flag count. Touching it any other way is a hit on the player.
+- **The funding goal is a target, not a gate.** Reaching the flag short of it still passes the act.
+- **Debug console.** `~` opens it, pausing and dimming the game. `/help` lists every command
+  (level select, lives, funding, clocks, god mode, teleports, rings, pipes, boss, bot, CRT, music).
+  Using it marks the run as not ranked.
+- **More enemy art.** With `godot/assets/mgz` present (cut by `scripts/mgz-sprites.py` from an
+  owner-supplied Sonic 3 Marble Garden sheet; personal use only), some walkers appear as Mantis or
+  Spiker and some flyers as Bubbles. They behave as walkers and flyers.
 - **Enemies.** The generator places far more of them than before (`E` in `src/level/generator.js`).
 
 ### Owner-supplied sprites and music (Godot port)

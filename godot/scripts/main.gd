@@ -55,7 +55,7 @@ var music: AudioStreamPlayer
 var music_track := ""
 # Optional sprite packs (godot/assets/sega and godot/assets/smw): when one is there, its sprites
 # replace the game's own art for those things. sega maps a sprite name to [x, y, w, h, texture].
-const PACKS := ["sega", "smw"]
+const PACKS := ["sega", "smw", "mgz"]
 var sega := {}
 var tile_art := {} # tile id -> [sprite name, x, y]: tiles drawn from a 16 px cell of a pack sprite
 var pack_images := {} # pack name -> [Image, frames]: the art as supplied, before colour matching
@@ -117,8 +117,27 @@ const LIVES := 3
 var lives := LIVES # for the whole run; the last one lost ends it
 # the giant ring: one per act, floating where a coin is on a high route past the middle of the
 # level; touching it starts the bonus stage (bonus.gd). null when the act has none.
-var ring_pos = null
-var ring_used := false
+var console: Node2D
+# The boss of every act 3: a mechanical ball four times the player's size, wearing a red hat.
+# It rolls up and down the last stretch before the flag, and the flag does not count until it
+# is beaten: roll or spin dash into it, land on it from above, or hit it at speed.
+const BOSS_R := 4.0 * Sim.R
+const BOSS_HP := 6
+var boss = null # {x, y, vx, vy, hp, flash, ang, x0, x1, home, goal, awake, dead_t, grounded}, or null
+var hat_tex: Texture2D
+var god := false # debug console: nothing hurts or kills, short of falling off the level
+var rings: Array = [] # where this act's unused giant rings float (Vector2)
+# Pipe rooms: every other pipe in an act leads down (stand on it and press down) to a separate
+# underground room full of coins, with a pipe at the far end that leads back up.
+var warps: Array = [] # {tx, ty, used}: the tile of each such pipe's top-left corner
+var in_room := false
+var outer := {}       # the act's own sim, level, water line and camera while in a room
+var room_exit := Vector2.ZERO # top centre of the room's way out, in pixels
+var room_top := 0     # first open row under the room's ceiling
+var room_floor := 0   # the row of the room's floor
+var room_ids: Array = [-1, -1] # the tiles drawn as cave rock and cave floor
+var cave_tex: Texture2D
+const RAM := 4.5 * Sim.S # hit an enemy at least this fast and it is the enemy that goes
 var bonus: Node2D
 var check_at := {} # checkpoint x -> clock when it was lit, for its spin
 var water_y := 0.0 # world y of the water's surface: a little below the level's lowest floor
@@ -197,6 +216,12 @@ func _build_nodes() -> void:
 	fund_hud.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	fund_hud.draw.connect(_draw_funding)
 	root.add_child(fund_hud)
+	console = Node2D.new()
+	console.set_script(load("res://scripts/console.gd"))
+	console.main = self
+	console.z_index = 100
+	console.visible = false
+	root.add_child(console)
 	bonus = Node2D.new()
 	bonus.set_script(load("res://scripts/bonus.gd"))
 	bonus.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -403,18 +428,47 @@ func load_level(n: int) -> void:
 			y -= 1
 		lowest = maxi(lowest, y)
 	water_y = minf(lowest + 2.5, lh - 1.5) * TILE
-	ring_pos = null
-	ring_used = false
+	rings.clear()
+	warps.clear()
+	in_room = false
+	outer = {}
 	drops.clear()
 	invuln = 0
 	check_at.clear()
-	var best_y := 1e9
-	for o in level["objects"]: # the highest coin between 45% and 70% of the way along
-		if o["type"] == "gem" and float(o["x"]) > lw * TILE * 0.45 and float(o["x"]) < lw * TILE * 0.7 and float(o["y"]) < best_y:
-			best_y = float(o["y"])
-			ring_pos = Vector2(float(o["x"]) + TILE / 2.0, float(o["y"]) - TILE * 0.5)
+	# giant rings: one by the highest coin in each of three stretches of a full act (one in a short level)
+	for band in ([[0.12, 0.36], [0.4, 0.62], [0.66, 0.9]] if lw >= 400 else [[0.4, 0.7]]):
+		var best_y := 1e9
+		var best = null
+		for o in level["objects"]:
+			if o["type"] == "gem" and float(o["x"]) > lw * TILE * band[0] and float(o["x"]) < lw * TILE * band[1] and float(o["y"]) < best_y:
+				best_y = float(o["y"])
+				best = Vector2(float(o["x"]) + TILE / 2.0, float(o["y"]) - TILE * 0.5)
+		if best != null:
+			rings.append(best)
+	var pipe_top := int(names.get("pipe_0_0", -1))
+	var pipes := 0
+	for x in lw: # every other pipe, counting along the level, leads down to a room
+		for y in range(1, lh):
+			if terrain[y * lw + x] == pipe_top and terrain[(y - 1) * lw + x] == 0:
+				if pipes % 2 == 0:
+					warps.append({"tx": x, "ty": y, "used": false})
+				pipes += 1
+	room_ids = [int(names.get("hard", -1)), int(names.get("used", -1))]
+	if cave_tex == null and ResourceLoader.exists("res://assets/underground/cave.png"):
+		cave_tex = load("res://assets/underground/cave.png")
 	sim = Sim.new()
 	sim.setup({"tiles": tiles, "names": names}, level)
+	boss = null
+	if int(level.get("act", 0)) == 3:
+		if hat_tex == null and ResourceLoader.exists("res://assets/boss/hat.png"):
+			hat_tex = load("res://assets/boss/hat.png")
+		var flag_y := lh * TILE / 2.0
+		for o in level["objects"]:
+			if o["type"] == "goal":
+				flag_y = float(o["y"])
+		var home := Vector2(sim.goal_x - 7.0 * TILE, flag_y - BOSS_R)
+		boss = {"x": home.x, "y": home.y, "vx": -1.0, "vy": 0.0, "hp": BOSS_HP, "flash": 0, "ang": 0.0, "x0": sim.goal_x - 30.0 * TILE,
+			"x1": sim.goal_x - 3.0 * TILE, "home": home, "goal": sim.goal_x, "awake": false, "dead_t": 0, "grounded": false}
 	bot = Bot.new()
 	parts.clear()
 	player_view.trail.clear()
@@ -435,6 +489,15 @@ var pad_stick_y := {}   # device -> left stick y
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.is_echo() and (event.physical_keycode == KEY_QUOTELEFT or event.keycode == KEY_QUOTELEFT or event.keycode == KEY_ASCIITILDE):
+		console.toggle() # ~ : the debug console
+		get_viewport().set_input_as_handled()
+		return
+	if console.open: # it takes the keyboard, and the game is paused under it
+		if event is InputEventKey and event.pressed:
+			console.key(event)
+		get_viewport().set_input_as_handled()
+		return
 	if phase == "title" and event.is_pressed() and not event.is_echo() and (event is InputEventKey or event is InputEventJoypadButton or event is InputEventScreenTouch or event is InputEventMouseButton):
 		_start_run() # any key, button or tap starts the game
 		sfx.play("special_ring")
@@ -549,7 +612,7 @@ func touch_tap(button: String) -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if sim == null:
+	if sim == null or console.open:
 		return
 	clock += 1
 	anim_tick = clock / 5
@@ -571,12 +634,13 @@ func _physics_process(_delta: float) -> void:
 			phase = "play"
 			play_music(level_music())
 		return
-	if ring_pos != null and not ring_used and not use_bot and not p.dead and not p.won and Vector2(p.x, p.y).distance_to(ring_pos) < 58.0:
-		start_bonus()
-		return
-	if p.won and phase != "tally" and int(p.gems) < goal():
-		_game_over("FUNDING GOAL MISSED: %s OF %s" % [money(int(p.gems)), money(goal())])
-		return
+	if not in_room and not use_bot and not p.dead and not p.won:
+		for i in rings.size():
+			if Vector2(p.x, p.y).distance_to(rings[i]) < 58.0:
+				var at: Vector2 = rings[i]
+				rings.remove_at(i)
+				start_bonus(int(at.x))
+				return
 	if not p.won and play_time >= time_limit():
 		_game_over("OUT OF TIME")
 		return
@@ -620,6 +684,11 @@ func _physics_process(_delta: float) -> void:
 			_game_over("OUT OF LIVES")
 			return
 		if wait > 60:
+			if boss != null and boss.hp > 0: # the boss goes back to wait; the damage done to it stays
+				boss.x = boss.home.x
+				boss.y = boss.home.y
+				boss.vy = 0.0
+				boss.awake = false
 			drops.clear()
 			invuln = 0
 			sim.reset(true)
@@ -635,7 +704,10 @@ func _physics_process(_delta: float) -> void:
 		play_time += 1
 		run_time += 1
 		var k := _keys()
+		if k[3] and _pipe_check():
+			return
 		sim.step(k[0], k[1], k[2], k[3])
+		_boss_tick()
 		_hurt_check()
 	_effects()
 
@@ -835,8 +907,25 @@ func _knock(p: Dictionary) -> void:
 ## move the scattered coins
 func _hurt_check() -> void:
 	var p: Dictionary = sim.p
+	if p.dead and p.why == "enemy" and absf(p.gsp if p.grounded else p.xsp) >= RAM: # going fast: the enemy loses
+		var best = null
+		var near := 96.0
+		for o in sim.objs:
+			if o.alive and o.type in ["walker", "flyer"]:
+				var d := Vector2(o.x + TILE / 2.0, o.y + TILE / 2.0).distance_to(Vector2(p.x, p.y))
+				if d < near:
+					near = d
+					best = o
+		if best != null:
+			best.alive = false
+			sim.events.append({"type": "bop", "x": best.x + TILE / 2.0, "y": best.y + TILE / 2.0})
+			p.dead = false
 	if invuln > 0:
 		invuln -= 1
+	if god and p.dead and p.why != "fell":
+		p.dead = false
+		if p.why != "enemy":
+			_knock(p)
 	if p.dead and p.why in ["enemy", "spikes"]:
 		if invuln > 0: # still flickering from the last hit
 			p.dead = false
@@ -878,13 +967,199 @@ func _hurt_check() -> void:
 			drops.remove_at(i)
 
 
+func _boss_tick() -> void:
+	if boss == null or in_room:
+		return
+	var p: Dictionary = sim.p
+	if boss.hp <= 0: # going up in a string of explosions
+		if boss.dead_t < 96:
+			boss.dead_t += 1
+			if boss.dead_t % 6 == 0:
+				var at := Vector2(boss.x + randf_range(-1.0, 1.0) * BOSS_R, boss.y + randf_range(-1.0, 1.0) * BOSS_R)
+				sim.events.append({"type": "bop", "x": at.x, "y": at.y})
+		return
+	sim.goal_x = 1e12 # no flag until the boss is beaten
+	if not boss.awake:
+		if p.x < boss.x0 - 4.0 * TILE:
+			return
+		boss.awake = true
+		sfx.play("slam")
+	if boss.flash > 0:
+		boss.flash -= 1
+	# roll: faster with every hit taken, turning at walls, drops and the ends of its stretch
+	var pace: float = 2.6 + (BOSS_HP - int(boss.hp)) * 0.7
+	var way := signf(boss.vx) if boss.vx != 0.0 else -1.0
+	if (way < 0.0 and boss.x < boss.x0) or (way > 0.0 and boss.x > boss.x1) or sim.solid(int(boss.x + way * BOSS_R), int(boss.y), "A"):
+		way = -way
+	boss.vx = way * pace
+	boss.x += boss.vx
+	boss.ang += boss.vx / BOSS_R
+	var floor_y := -1.0
+	var yy: float = boss.y + BOSS_R - 48.0
+	while yy < boss.y + BOSS_R + 48.0:
+		if sim.solid(int(boss.x), int(yy), "A", true):
+			floor_y = yy
+			break
+		yy += 4.0
+	if floor_y >= 0.0 and boss.vy >= 0.0 and boss.y + BOSS_R + boss.vy >= floor_y - 4.0:
+		boss.y = floor_y - BOSS_R
+		boss.vy = 0.0
+		boss.grounded = true
+		if boss.hp <= 3 and clock % 140 == 0: # hurt, it starts to hop
+			boss.vy = -11.0
+			boss.grounded = false
+	else:
+		boss.grounded = false
+		boss.vy = minf(boss.vy + 0.5, 14.0)
+		boss.y += boss.vy
+		if boss.y > float(level["height"]) * TILE: # rolled off the level: back to where it started
+			boss.x = boss.home.x
+			boss.y = boss.home.y
+			boss.vy = 0.0
+	# meeting the player
+	var gap := Vector2(p.x - boss.x, p.y - boss.y)
+	if p.dead or gap.length() > BOSS_R + Sim.R - 6.0:
+		return
+	var push := gap.normalized() if gap.length() > 0.1 else Vector2.UP
+	var fast: float = absf(p.gsp if p.grounded else p.xsp)
+	var attack: bool = p.rolling or (p.crouch and p.rev > 0.0) or fast >= RAM or (not p.grounded and p.ysp > 0.0 and gap.y < -BOSS_R * 0.4)
+	if boss.flash > 0 or attack:
+		if boss.flash == 0:
+			boss.hp -= 1
+			boss.flash = 50
+			score += 500
+			sfx.play("badnik_destroyed")
+			_burst(p.x - push.x * Sim.R, p.y - push.y * Sim.R, 14, Color.WHITE, 8.0, 20, 6.0)
+			if boss.hp <= 0:
+				sim.goal_x = boss.goal
+				sfx.play("slam")
+				_confetti(boss.x, boss.y)
+				for i in 20: # it bursts open: funding for the taking
+					var a := PI + (i + 0.5) / 20.0 * PI
+					drops.append({"x": boss.x, "y": boss.y - BOSS_R * 0.5, "vx": cos(a) * (3.0 + (i % 4) * 2.0), "vy": sin(a) * 9.0 - 3.0, "life": 420})
+		p.x = boss.x + push.x * (BOSS_R + Sim.R) # thrown clear
+		p.y = boss.y + push.y * (BOSS_R + Sim.R)
+		p.xsp = push.x * 8.0 + boss.vx
+		p.ysp = minf(-6.0, push.y * 10.0)
+		p.gsp = 0.0
+		p.grounded = false
+		p.rolling = false
+		p.crouch = false
+		p.rev = 0.0
+		p.ang = 0.0
+	elif invuln == 0:
+		sim._die("enemy")
+	if god and p.dead:
+		p.dead = false
+
+
+## down is held: go down the pipe the player is standing on, if it is one that leads somewhere
+func _pipe_check() -> bool:
+	var p: Dictionary = sim.p
+	if not p.grounded or absf(p.gsp) > 1.5 or p.dead or p.won:
+		return false
+	var feet: float = p.y + Sim.R
+	if in_room:
+		if absf(p.x - room_exit.x) < 30.0 and absf(feet - room_exit.y) < 10.0:
+			_leave_room()
+			return true
+		return false
+	for w in warps:
+		if not w.used and absf(p.x - (w.tx + 1) * TILE) < 30.0 and absf(feet - w.ty * TILE) < 10.0:
+			_enter_room(w)
+			return true
+	return false
+
+
+## Build the room under a pipe and put the player in it. The room is a level of its own, played
+## by a simulation of its own; the act waits as it was. The clocks keep running.
+func _enter_room(w: Dictionary) -> void:
+	w.used = true
+	outer = {"sim": sim, "level": level, "water_y": water_y, "cam": world.cam}
+	var rw := maxi(46, int(ceil(view.x / TILE)) + 2)
+	var rh := maxi(15, int(ceil(view.y / TILE)))
+	room_top = maxi(2, (rh - 13) / 2)
+	room_floor = room_top + 10
+	var rng := RandomNumberGenerator.new()
+	rng.seed = level_no * 131 + int(w.tx)
+	var cells := PackedInt32Array()
+	cells.resize(rw * rh)
+	var things: Array = []
+	for y in rh:
+		for x in rw:
+			if y < room_top or x < 3 or x >= rw - 3 or y > room_floor:
+				cells[y * rw + x] = room_ids[0]
+			elif y == room_floor:
+				cells[y * rw + x] = room_ids[1]
+	for k in [0, 1]: # the pipe out, on the floor at the far end
+		cells[(room_floor - 2) * rw + rw - 8 + k] = int(names["pipe_%d_0" % k])
+		cells[(room_floor - 1) * rw + rw - 8 + k] = int(names["pipe_%d_1" % k])
+	room_exit = Vector2((rw - 7) * TILE, (room_floor - 2) * TILE)
+	var x := 9
+	while x < rw - 14: # ledges with coins on them, coins in rows and arcs on the floor between
+		var n := rng.randi_range(4, 6)
+		if rng.randf() < 0.55:
+			for i in n:
+				cells[(room_floor - 3) * rw + x + i] = room_ids[1]
+				things.append({"type": "gem", "x": (x + i) * TILE, "y": (room_floor - 4) * TILE})
+				if rng.randf() < 0.5:
+					things.append({"type": "gem", "x": (x + i) * TILE, "y": (room_floor - 5) * TILE})
+		else:
+			for i in n:
+				things.append({"type": "gem", "x": (x + i) * TILE, "y": (room_floor - 2 - int(round(sin((i + 0.5) / n * PI) * 2.0))) * TILE})
+		for i in n:
+			things.append({"type": "gem", "x": (x + i) * TILE, "y": (room_floor - 1) * TILE})
+		x += n + rng.randi_range(1, 3)
+	var decor := PackedInt32Array()
+	decor.resize(rw * rh)
+	level = {"name": "room", "act": level.get("act", 1), "goal": goal(), "timeLimit": level.get("timeLimit", 120), "theme": level["theme"],
+		"width": rw, "height": rh, "terrain": cells, "decor": decor, "objects": things, "props": [],
+		"spawn": {"x": 6.0 * TILE, "y": (room_top + 2.0) * TILE}}
+	sim = Sim.new()
+	sim.setup({"tiles": tiles, "names": names}, level)
+	sim.p.gems = outer.sim.p.gems
+	water_y = 1e9
+	in_room = true
+	_room_swap()
+	world.cam = Vector2.ZERO
+	play_music("underground")
+
+
+## back up the pipe: the act carries on where it was left, with whatever was collected below
+func _leave_room() -> void:
+	var got := int(sim.p.gems)
+	sim = outer.sim
+	level = outer.level
+	water_y = outer.water_y
+	world.cam = outer.cam
+	outer = {}
+	in_room = false
+	var p: Dictionary = sim.p
+	p.gems = got
+	p.grounded = false
+	p.ysp = -7.0 * Sim.S
+	p.y -= 4.0
+	_room_swap()
+	play_music(level_music())
+
+
+func _room_swap() -> void:
+	drops.clear()
+	parts.clear()
+	invuln = 0
+	player_view.trail.clear()
+	_last_y = sim.p.y
+	_was_dead = false
+	_was_won = false
+	sfx.play("speed_chute")
+
+
 ## into the bonus stage through the giant ring; each act's ring works once
-func start_bonus() -> void:
-	ring_used = true
+func start_bonus(which: int = 0) -> void:
 	phase = "bonus"
-	bonus.start(level_no * 7919 + 17)
+	bonus.start(level_no * 7919 + 17 + which)
 	sfx.play("special_ring")
-	play_music(BOSS_MUSIC[2])
+	play_music("special")
 	player_view.trail.clear()
 
 
@@ -905,6 +1180,8 @@ func _skip_level(by: int) -> void:
 
 ## start the act again without winding its clock back
 func _restart_act() -> void:
+	if in_room:
+		_leave_room()
 	var t := play_time
 	_start_act()
 	play_time = t
@@ -1152,6 +1429,17 @@ func _debug_shot() -> void:
 	if _shot_args.has("bonus") and clock >= int(_shot_args["bonus"]): # --bonus=<frame>: into the bonus stage then
 		_shot_args.erase("bonus")
 		start_bonus()
+	if _shot_args.has("cmd") and clock >= 10: # --cmd="a;b": console commands, run early on
+		for c in String(_shot_args["cmd"]).split(";"):
+			console.run(c)
+		_shot_args.erase("cmd")
+	if _shot_args.has("console") and clock >= 150: # --console: open it with /help up, then shoot (the clock stops under it)
+		if not console.open:
+			console.toggle()
+			console.run("/help")
+			_shot_args["console"] = str(Engine.get_process_frames() + 12)
+		elif Engine.get_process_frames() >= int(_shot_args["console"]):
+			_shot_args["frames"] = "0"
 	if _shot_args.has("die") and clock >= int(_shot_args["die"]): # --die=<frame>: kill the player then
 		_shot_args.erase("die")
 		sim._die("test")

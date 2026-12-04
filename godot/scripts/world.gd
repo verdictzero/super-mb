@@ -19,6 +19,9 @@ func _process(_delta: float) -> void:
 func _tile(tex: Texture2D, id: int, pos: Vector2) -> void:
 	if id == 0:
 		return
+	if main.in_room and main.cave_tex != null and (id == main.room_ids[0] or id == main.room_ids[1]): # cave rock
+		draw_texture_rect_region(main.cave_tex, Rect2(pos, Vector2(TILE, TILE)), Rect2(0.0 if id == main.room_ids[0] else 32.0, 0, 32, 32))
+		return
 	if id == int(main.names.get("spikes", -1)) and _sega("spikes", pos.x + TILE / 2.0, pos.y + TILE, false, 1.0):
 		return
 	var art = main.tile_art.get(id)
@@ -113,6 +116,24 @@ func _draw() -> void:
 		var bob := roundf(sin(t / 45.0 + qx) * TILE * 0.2) if pr.get("sky", false) else 0.0
 		draw_texture_rect_region(main.props_tex, Rect2(qx - cx, float(q["y"]) - cy + bob, pw, float(pr["h"])), Rect2(float(pr["x"]) + f * float(pr.get("frameStep", 0)), float(pr["y"]), pw, float(pr["h"])))
 
+	if main.in_room: # underground: a dark wall of stone behind everything, sliding at half speed
+		draw_rect(Rect2(Vector2.ZERO, view), Color8(24, 14, 44))
+		if main.cave_tex != null:
+			var by := -fposmod(cy * 0.5, 128.0)
+			while by < view.y:
+				var bx := -fposmod(cx * 0.5, 128.0)
+				while bx < view.x:
+					draw_texture_rect_region(main.cave_tex, Rect2(bx, by, 128, 128), Rect2(64, 0, 64, 64))
+					bx += 128.0
+				by += 128.0
+			for tx in range(int(cx / TILE) - 1, int((cx + view.x) / TILE) + 2): # stalactites and crystals
+				if tx < 4 or tx > lw - 5:
+					continue
+				if posmod(tx * 37, 5) == 0 and tx > 8:
+					draw_texture_rect_region(main.cave_tex, Rect2(tx * TILE - cx, main.room_top * TILE - cy, 32, 64), Rect2(128, 0, 32, 64))
+				if posmod(tx * 53, 9) == 2 and sim.terrain[(main.room_floor - 1) * lw + tx] == 0:
+					draw_texture_rect_region(main.cave_tex, Rect2(tx * TILE - cx, (main.room_floor - 1) * TILE - cy, 32, 32), Rect2(160, 0, 32, 32))
+
 	# tiles
 	var tex: Texture2D = main.tiles_tex
 	var decor: PackedInt32Array = level["decor"]
@@ -144,10 +165,19 @@ func _draw() -> void:
 			"booster":
 				_named(tex, "booster_l" if float(o.get("dir", 1)) < 0 else "booster_r", pos)
 			"walker":
-				if not _sega("walker_%d" % ((sim.frame >> 3) & 3), pos.x + TILE / 2.0, pos.y + TILE, float(o.get("vx", 0.0)) < 0.0):
+				var kind := int(o.y0 / TILE) % 3 # which enemy this walker looks like, by the row it lives on
+				var left := float(o.get("vx", 0.0)) < 0.0
+				if kind == 1 and _sega("mantis_%d" % ((sim.frame >> 4) & 1), pos.x + TILE / 2.0, pos.y + TILE, not left):
+					pass
+				elif kind == 2 and _sega("spiker", pos.x + TILE / 2.0, pos.y + TILE):
+					pass
+				elif not _sega("walker_%d" % ((sim.frame >> 3) & 3), pos.x + TILE / 2.0, pos.y + TILE, left):
 					_named(tex, "walker_%d" % ((sim.frame >> 3) & 1), pos)
 			"flyer":
-				if not _sega("flyer_%d" % ((sim.frame >> 2) & 3), pos.x + TILE / 2.0, pos.y + TILE + 8.0, p.x > o.x + TILE / 2.0):
+				var puff: int = [0, 1, 2, 3, 4, 4, 3, 2][(sim.frame >> 4) & 7] # the puffer swells and bristles in turn
+				if int(o.y0 / TILE) % 2 == 0 and _sega("bubbles_%d" % puff, pos.x + TILE / 2.0, pos.y + TILE + 8.0 + (6.0 if puff == 4 else 0.0), p.x > o.x + TILE / 2.0):
+					pass
+				elif not _sega("flyer_%d" % ((sim.frame >> 2) & 3), pos.x + TILE / 2.0, pos.y + TILE + 8.0, p.x > o.x + TILE / 2.0):
 					_named(tex, "flyer_%d" % ((sim.frame >> 2) & 1), pos)
 			"checkpoint":
 				_starpost(pos, o)
@@ -197,8 +227,21 @@ func _draw() -> void:
 		if q.life > 70 or (int(q.life) / 3) % 2 == 0:
 			var did := int(main.names.get("coin_%d" % main.coin_frame(q.life * 0.1, 3.0), 0))
 			draw_texture_rect_region(main.tiles_tex, Rect2(q.x - cx - 16.0, q.y - cy - 16.0, 32, 32), Rect2(((did - 1) % 32) * 32, ((did - 1) / 32) * 32, 32, 32))
-	if main.ring_pos != null and not main.ring_used:
-		_big_ring(main.ring_pos - Vector2(cx, cy))
+	if main.boss != null and not main.in_room:
+		_boss(main.boss, cx, cy)
+	if not main.in_room:
+		for at in main.rings:
+			_big_ring(at - Vector2(cx, cy))
+	var ways: Array = [main.room_exit] if main.in_room else [] # pipes that lead somewhere: a bobbing arrow over each
+	if not main.in_room:
+		for w in main.warps:
+			if not w.used:
+				ways.append(Vector2((w.tx + 1) * TILE, w.ty * TILE))
+	for at in ways:
+		var a: Vector2 = at - Vector2(cx, cy) + Vector2(0, -22.0 + sin(t / 9.0) * 5.0)
+		if a.x > -40.0 and a.x < view.x + 40.0:
+			draw_colored_polygon(PackedVector2Array([a + Vector2(-14, -16), a + Vector2(14, -16), a + Vector2(0, 4)]), Color(0.08, 0.04, 0.18))
+			draw_colored_polygon(PackedVector2Array([a + Vector2(-9, -13), a + Vector2(9, -13), a + Vector2(0, 0)]), Color.html("#ffd21e"))
 	_water(cx, cy, theme["colors"])
 	if p.dead:
 		draw_rect(Rect2(0, view.y / 2.0 - TILE, view.x, 2 * TILE), Color(0.1, 0.09, 0.19, 0.55))
@@ -295,6 +338,68 @@ func _starpost(pos: Vector2, o: Dictionary) -> void:
 	for k in 10:
 		star.append(lamp + Vector2(0, -(6.0 if k % 2 == 0 else 2.6)).rotated(k * TAU / 10.0))
 	draw_colored_polygon(star, Color.WHITE if lit else Color(1, 1, 1, 0.75))
+
+
+## The boss: a riveted steel ball with a hazard-striped rim that turns as it rolls, a visor with
+## a red eye that follows the player, and the red hat riding on top.
+func _boss(b: Dictionary, cx: float, cy: float) -> void:
+	var r: float = main.BOSS_R
+	var at := Vector2(b.x - cx, b.y - cy)
+	if at.x < -r * 2.5 or at.x > view.x + r * 2.5:
+		return
+	var ink := Color(0.08, 0.04, 0.18)
+	var t: float = main.clock
+	if int(b.hp) <= 0:
+		if int(b.dead_t) >= 96:
+			return
+		at += Vector2(randf_range(-4, 4), randf_range(-4, 4))
+	draw_set_transform(at + Vector2(0, r - 4.0), 0.0, Vector2(1.0, 0.16))
+	draw_circle(Vector2.ZERO, r * 0.95, Color(0, 0, 0, 0.3) if b.grounded else Color(0, 0, 0, 0.0))
+	draw_set_transform(at, float(b.ang), Vector2.ONE)
+	draw_circle(Vector2.ZERO, r, ink)
+	draw_circle(Vector2.ZERO, r - 4.0, Color.html("#5d668f"))
+	for k in 16: # hazard stripes round the rim
+		draw_arc(Vector2.ZERO, r - 11.0, k * TAU / 16.0, (k + 1) * TAU / 16.0, 6, Color.html("#ffd21e") if k % 2 == 0 else ink, 12.0)
+	draw_circle(Vector2.ZERO, r - 19.0, ink)
+	draw_circle(Vector2.ZERO, r - 22.0, Color.html("#8a94b8"))
+	for k in 2: # plate seams
+		var d := Vector2(r - 22.0, 0).rotated(k * PI / 2.0)
+		draw_line(-d, d, ink, 4.0)
+	draw_arc(Vector2.ZERO, r * 0.45, 0.0, TAU, 40, ink, 4.0)
+	for k in 8: # rivets
+		var rv := Vector2(r * 0.63, 0).rotated(k * TAU / 8.0 + 0.39)
+		draw_circle(rv, 6.0, ink)
+		draw_circle(rv + Vector2(-1, -1), 3.5, Color.html("#c8d0f0"))
+	draw_circle(Vector2.ZERO, r * 0.16, ink)
+	draw_circle(Vector2.ZERO, r * 0.1, Color.html("#c8d0f0"))
+	draw_set_transform(at, 0.0, Vector2.ONE)
+	draw_arc(Vector2.ZERO, r - 30.0, -2.6, -1.7, 16, Color(1, 1, 1, 0.55), 6.0) # glint: does not turn
+	# visor and eye
+	var look := (Vector2(main.sim.p.x - b.x, main.sim.p.y - b.y)).normalized()
+	var slot := Rect2(-r * 0.5, -r * 0.3, r, r * 0.34)
+	draw_rect(slot.grow(4.0), ink)
+	draw_rect(slot, Color.html("#1a0a26"))
+	var eye := Vector2(look.x * r * 0.3, -r * 0.13 + look.y * r * 0.06)
+	draw_circle(eye, r * 0.12, Color.html("#ff2a2a"))
+	draw_circle(eye, r * 0.06, Color.html("#ffd0c0") if (int(t) / 6) % 5 != 0 else Color.html("#ff2a2a"))
+	if int(b.flash) > 0 and (int(b.flash) / 3) % 2 == 0: # hit: it flashes white
+		draw_circle(Vector2.ZERO, r, Color(1, 1, 1, 0.7))
+	# the hat, sitting on top, rocking with the roll
+	if main.hat_tex != null:
+		var hw := float(main.hat_tex.get_width()) * 2.0
+		var hh := float(main.hat_tex.get_height()) * 2.0
+		draw_set_transform(at + Vector2(0, -r + 26.0), sin(t / 11.0) * 0.06 + float(b.vx) * 0.012, Vector2(-1.0 if float(b.vx) > 0.0 else 1.0, 1.0))
+		draw_texture_rect(main.hat_tex, Rect2(-hw / 2.0, -hh, hw, hh), false)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if b.awake and int(b.hp) > 0: # its health, along the bottom of the screen
+		var font := ThemeDB.fallback_font
+		var by := view.y - (64.0 if view.y > view.x else 34.0)
+		var left: float = view.x / 2.0 - main.BOSS_HP * 17.0
+		draw_string_outline(font, Vector2(left, by - 8.0), "THE RED HAT", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 6, ink)
+		draw_string(font, Vector2(left, by - 8.0), "THE RED HAT", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.html("#ff2a6a"))
+		for k in main.BOSS_HP:
+			draw_rect(Rect2(left + k * 34.0, by, 30, 14), ink)
+			draw_rect(Rect2(left + k * 34.0 + 3.0, by + 3.0, 24, 8), Color.html("#ff2a6a") if k < int(b.hp) else Color(1, 1, 1, 0.15))
 
 
 ## The giant ring: a thick gold hoop turning on its upright axis, with a slow bob and glints.

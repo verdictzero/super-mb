@@ -1,0 +1,6 @@
+Sprites supplied by the project owner, cut from one fan-ripped sheet by scripts/mgz-sprites.py:
+
+  bubbles_*, mantis_*, spiker       Sonic the Hedgehog 3, Marble Garden Zone badniks, ripped by Paraemon
+
+They are Sega's copyrighted art (credit: Sonic Team and SEGA), included here for personal use
+only. Delete this folder and the game uses its other enemy art instead.

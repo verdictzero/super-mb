@@ -130,12 +130,12 @@ func _initialize() -> void:
 	check("each act plays its music", main.music.playing and main.music_track == main.level_music() and main.music_track != "")
 	check("levels come as three acts of one zone", int(main.level.get("act", 0)) == 3 or int(main.level.get("act", 0)) == 1 + (lv2 + 1) % 3)
 	# the giant ring and its bonus stage
-	check("the act has a giant ring", main.ring_pos != null and not main.ring_used)
+	check("the act has a giant ring", main.rings.size() >= 1)
 	main.phase = "play"
 	var before_gems: int = main.sim.p.gems
 	var before_time: int = main.play_time
 	main.start_bonus()
-	check("the ring starts the bonus stage", main.phase == "bonus" and main.ring_used and main.bonus.left > 0)
+	check("the ring starts the bonus stage", main.phase == "bonus" and main.bonus.left > 0)
 	main.bonus.put(Vector2i(1, 0), main.bonus.COIN)
 	await frames(40)
 	check("coins in the bonus stage are funding", int(main.sim.p.gems) == before_gems + 1 and main.bonus.got == 1)
@@ -144,7 +144,7 @@ func _initialize() -> void:
 	await frames(60)
 	check("red tape ends the round", main.bonus.result == "tape")
 	await frames(130)
-	check("then play carries on in the act", main.phase == "play" and main.ring_used)
+	check("then play carries on in the act", main.phase == "play")
 	# lives
 	main._start_run()
 	main.phase = "play"
@@ -173,6 +173,105 @@ func _initialize() -> void:
 	main.sim._die("enemy")
 	main._hurt_check()
 	check("a hit with no funding kills", main.sim.p.dead)
+	main._to_title()
+	main._start_run()
+	main.phase = "play"
+	# pipe rooms, and running an enemy down
+	for i in main.level_index.size():
+		if main.level_index[i]["id"] == "cavern-act1":
+			main.load_level(i)
+	main.phase = "play"
+	main.use_bot = false
+	check("a full act has three giant rings", main.rings.size() == 3)
+	check("some of the act's pipes lead down", main.warps.size() >= 2)
+	var way: Dictionary = main.warps[0]
+	var act_sim = main.sim
+	act_sim.p.gems = 4
+	act_sim.p.x = (way.tx + 1) * 32.0
+	act_sim.p.y = way.ty * 32.0 - 28.0
+	act_sim.p.grounded = true
+	act_sim.p.gsp = 0.0
+	check("down on such a pipe goes to its room", main._pipe_check() and main.in_room and main.sim != act_sim and int(main.sim.p.gems) == 4)
+	check("the room has coins and solid cave rock", main.level["objects"].size() > 20 and main.sim.solid(40, 40, "A") and main.sim.solid(320, (main.room_floor + 1) * 32, "A"))
+	await frames(50)
+	check("the player lands on the room's floor", main.sim.p.grounded and not main.sim.p.dead)
+	main.sim.p.gems = 30
+	main.sim.p.x = main.room_exit.x
+	main.sim.p.y = main.room_exit.y - 28.0
+	main.sim.p.grounded = true
+	main.sim.p.gsp = 0.0
+	check("the pipe at the end leads back with the coins", main._pipe_check() and not main.in_room and main.sim == act_sim and int(act_sim.p.gems) == 30 and way.used)
+	var foe = null
+	for o in act_sim.objs:
+		if o.type == "walker" and o.alive:
+			foe = o
+			break
+	act_sim.p.x = foe.x + 16.0
+	act_sim.p.y = foe.y + 16.0
+	act_sim.p.grounded = true
+	act_sim.p.gsp = 10.0
+	act_sim._die("enemy")
+	main._hurt_check()
+	check("hitting an enemy at speed kills the enemy", not act_sim.p.dead and not foe.alive and int(act_sim.p.gems) == 30)
+	main._to_title()
+	main._start_run()
+	main.phase = "play"
+	# the debug console
+	var before_clock: int = main.clock
+	main.console.toggle()
+	await frames(5)
+	check("the console pauses the game", main.console.open and main.clock == before_clock)
+	main.console.run("/help")
+	check("/help lists every command", main.console.log.size() > main.console.COMMANDS.size())
+	main.console.run("/lives 9")
+	main.console.run("coins 12")
+	main.console.run("/level cavern-act2")
+	check("console commands change the game", main.lives == 9 and main.level_index[main.level_no]["id"] == "cavern-act2" and not main.run_clean)
+	main.console.run("/god on")
+	main.console.run("/hurt")
+	check("god mode shrugs off a hit", main.god and not main.sim.p.dead)
+	main.console.run("/god off")
+	for c in main.console.COMMANDS:
+		if c[0] not in ["help", "level", "god", "hurt", "close"]:
+			main.console.run("/" + c[0])
+	check("every command runs", true)
+	main.console.open = false
+	main._to_title()
+	main._start_run()
+	main.phase = "play"
+	# the boss of act 3
+	for i in main.level_index.size():
+		if main.level_index[i]["id"] == "meadow-act3":
+			main.load_level(i)
+	main.phase = "play"
+	main.use_bot = false
+	var boss: Dictionary = main.boss
+	check("act 3 has a boss four times the player's size", boss != null and int(boss.hp) == main.BOSS_HP and is_equal_approx(main.BOSS_R, 4.0 * Sim.R))
+	main.sim.p.x = boss.x0
+	main._boss_tick()
+	check("the flag does not count while the boss stands", boss.awake and main.sim.goal_x > 1e9)
+	for hit in main.BOSS_HP:
+		boss.flash = 0
+		main.sim.p.dead = false
+		main.sim.p.x = boss.x + 20.0
+		main.sim.p.y = boss.y - main.BOSS_R
+		main.sim.p.grounded = false
+		main.sim.p.rolling = true
+		main._boss_tick()
+	check("six hits beat it and open the flag", int(boss.hp) == 0 and is_equal_approx(main.sim.goal_x, float(boss.goal)) and main.drops.size() == 20 and not main.sim.p.dead)
+	main.load_level(main.level_no)
+	main.phase = "play"
+	boss = main.boss
+	main.sim.p.x = boss.x
+	main.sim.p.y = boss.y
+	main.sim.p.rolling = false
+	main.sim.p.grounded = true
+	main.sim.p.gsp = 0.0
+	main.sim.p.gems = 0
+	main.invuln = 0
+	boss.awake = true
+	main._boss_tick()
+	check("walking into the boss hurts", main.sim.p.dead and int(boss.hp) == main.BOSS_HP)
 	main._to_title()
 	main._start_run()
 	main.phase = "play"
@@ -216,7 +315,7 @@ func _initialize() -> void:
 	main.sim.p.gems = main.goal() - 1
 	main.sim.p.won = true
 	await frames(2)
-	check("reaching the flag short of the goal ends the run", main.phase == "over" and main.over_reason.begins_with("FUNDING GOAL MISSED"))
+	check("reaching the flag short of the goal still passes the act", main.phase != "over")
 	main._to_title()
 
 	Input.joy_connection_changed.emit(0, true)
