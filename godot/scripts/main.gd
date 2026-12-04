@@ -55,7 +55,8 @@ var music: AudioStreamPlayer
 var music_track := ""
 # Optional sprite packs (godot/assets/sega and godot/assets/smw): when one is there, its sprites
 # replace the game's own art for those things. sega maps a sprite name to [x, y, w, h, texture].
-const PACKS := ["sega", "smw", "mgz", "blast"]
+const PACKS := ["sega", "smw", "mgz", "blast", "debris"]
+const SCRAPS := 64 # broken machine parts in the debris pack: scrap_0 .. scrap_63
 const BLAST_FRAMES := {"blast_m": 24, "blast_b": 24, "blast_h": 23, "blast_g": 21, "blast_G": 24, "blast_f": 24, "blast_fire": 12}
 const BLAST_GROUND := ["blast_h", "blast_g", "blast_G", "blast_fire"] # these stand on the ground; the rest are centred # explosion animations in the blast pack
 var sega := {}
@@ -71,7 +72,7 @@ const RAMPS := {
 	"used_block": ["ink", "brickD", "brick", "brickL"], "log": ["ink", "woodD", "wood", "woodL"],
 	"spikes": ["steelD", "steel", "steelL", "white"],
 }
-const KEEP := ["game_over", "time_over", "pts_", "blast_"]
+const KEEP := ["game_over", "time_over", "pts_", "blast_", "scrap_"]
 const SPRITE_SLOTS := ["ink", "white", "goldD", "gold", "goldL", "redD", "red", "steelD", "steel", "steelL", "foeD", "foe", "foeL", "yellow", "orange", "heroD", "hero", "heroL"]
 # a run: every act has a clock and a funding goal, and the whole run is capped (RUN_CAP frames)
 const RUN_CAP := 600 * 60
@@ -130,6 +131,11 @@ const BOSS_END := 210 # frames from the last hit to the act being won
 const ARENA := 30   # tiles of flat ground the boss is fought on
 var boss = null # {x, y, vx, vy, hp, flash, ang, x0, x1, home, goal, awake, dead_t, grounded}, or null
 var hat_tex: Texture2D
+# the enemy gallery (console: /level gallery): an endless flat run with every kind of enemy in
+# turn, where nothing can hurt the player. GALLERY lists them: object type, and which look.
+const GALLERY := [["walker", 0], ["walker", 1], ["walker", 2], ["flyer", 0], ["flyer", 1]]
+const GALLERY_GAP := 7 # tiles between one enemy and the next
+var gallery := false
 var god := false # debug console: nothing hurts or kills, short of falling off the level
 var rings: Array = [] # where this act's unused giant rings float (Vector2)
 # Pipe rooms: every other pipe in an act leads down (stand on it and press down) to a separate
@@ -390,7 +396,7 @@ func _set_crt(on: bool) -> void:
 	plain_view.visible = not on
 
 
-func load_level(n: int) -> void:
+func load_level(n: int, as_gallery: bool = false) -> void:
 	if sim != null and sim.p.won: # this act's funding joins the running total
 		funding += int(sim.p.gems)
 	level_no = posmod(n, level_index.size())
@@ -404,7 +410,12 @@ func load_level(n: int) -> void:
 			packed[i] = int(src[i])
 		raw[key] = packed
 	level = raw
-	if int(level.get("act", 0)) == 3:
+	if gallery != as_gallery:
+		god = as_gallery
+	gallery = as_gallery
+	if gallery:
+		_build_gallery()
+	elif int(level.get("act", 0)) == 3:
 		_build_arena()
 	_ground_props()
 	var theme_name: String = raw["theme"]
@@ -706,12 +717,15 @@ func _physics_process(_delta: float) -> void:
 		var keys := bot.input(sim)
 		sim.step(keys[0], keys[1], keys[2], keys[3])
 	else:
-		play_time += 1
-		run_time += 1
+		if not gallery:
+			play_time += 1
+			run_time += 1
 		var k := _keys()
 		if k[3] and _pipe_check():
 			return
 		sim.step(k[0], k[1], k[2], k[3])
+		if gallery:
+			_gallery_tick()
 		_boss_tick()
 		_hurt_check()
 	_effects()
@@ -1007,6 +1021,67 @@ func _ground_props() -> void:
 
 ## Act 3 ends in a boss arena, not a flag: everything from a little before the flag on is replaced by a flat run
 ## of the ground the flag stood on, ARENA tiles long, with nothing on it or over it.
+## The enemy gallery: this zone's ground laid out dead flat, with one of every enemy in turn along
+## it, over and over. No flag, no coins, no pipes, no clock.
+func _build_gallery() -> void:
+	var w := int(level["width"])
+	var h := int(level["height"])
+	var col := 3
+	var floor_row := h - 3
+	for o in level["objects"]: # the flat ground just before the flag is the pattern, as in a boss arena
+		if o["type"] == "goal":
+			col = int(float(o["x"]) / TILE) - 2
+			floor_row = maxi(0, int(float(o["y"]) / TILE) - 3)
+	var land: PackedInt32Array = level["terrain"]
+	while floor_row < h - 1 and (land[floor_row * w + col] == 0 or tiles[land[floor_row * w + col]].get("mask") == null):
+		floor_row += 1
+	var span := GALLERY.size() * GALLERY_GAP
+	var nw := 30 + span * 8 + 40
+	for key in ["terrain", "decor"]:
+		var src: PackedInt32Array = level[key]
+		var out := PackedInt32Array()
+		out.resize(nw * h)
+		for y in range(floor_row, h):
+			for x in nw:
+				out[y * nw + x] = src[y * w + col]
+		level[key] = out
+	var objects: Array = []
+	for k in span * 8 / GALLERY_GAP:
+		var kind: Array = GALLERY[k % GALLERY.size()]
+		objects.append({"type": kind[0], "look": kind[1], "x": float((30 + k * GALLERY_GAP) * TILE),
+			"y": float((floor_row - (1 if kind[0] == "walker" else 4)) * TILE)})
+	level["objects"] = objects
+	level["props"] = []
+	level["width"] = nw
+	level["act"] = 1
+	level["spawn"] = {"x": 8.0 * TILE, "y": float(floor_row * TILE) - 40.0}
+
+
+## the gallery never ends: far enough along, the player is carried back a whole number of rounds
+## of enemies (so nothing seems to move) and every enemy is back
+func _gallery_tick() -> void:
+	sim.goal_x = 1e12
+	var span := float(GALLERY.size() * GALLERY_GAP * TILE)
+	if sim.p.x < 30.0 * TILE + span * 6.0:
+		return
+	var back := span * 4.0
+	sim.p.x -= back
+	world.cam.x -= back
+	for q in parts:
+		q.x -= back
+	for d in drops:
+		d.x -= back
+	for t in player_view.trail:
+		if t is Dictionary and t.has("x"):
+			t.x -= back
+		elif t is Vector2:
+			t.x -= back
+	for o in sim.objs:
+		if not o.alive:
+			o.alive = true
+			o.x = float(o.get("x0", o.x))
+
+
 func _build_arena() -> void:
 	var w := int(level["width"])
 	var h := int(level["height"])
@@ -1071,7 +1146,8 @@ func _boss_tick() -> void:
 						_sprite_part("blast_fire", boss.x + randf_range(-2.6, 2.6) * BOSS_R, boss.y + BOSS_R, 70.0 + randf() * 40.0, 0.0, 2.0 + randf() * 2.0)
 				_burst(boss.x, boss.y, 40, Color.WHITE, 16.0, 30, 9.0)
 				_burst(boss.x, boss.y, 24, Color.html("#ffd21e"), 11.0, 36, 7.0)
-				for i in 46:
+				_scrap(boss.x, boss.y, 40, 17.0, 3.0, BOSS_R * 0.5)
+				for i in 18:
 					var a := randf() * TAU
 					var v := 4.0 + randf() * 13.0
 					var life := 70.0 + randf() * 50.0
@@ -1269,6 +1345,20 @@ func start_bonus(which: int = 0) -> void:
 	player_view.trail.clear()
 
 
+## Machine parts thrown out of something that blew up: `count` pieces of scrap from the debris
+## pack, flying out at up to `speed`, tumbling, falling, and bouncing off the ground once or twice.
+func _scrap(x: float, y: float, count: int, speed: float, zoom: float, spread: float = 6.0) -> void:
+	if not sega.has("scrap_0"):
+		return
+	for i in count:
+		var a := randf() * TAU
+		var v := speed * (0.35 + randf() * 0.65)
+		var life := 60.0 + randf() * 50.0
+		parts.append({"x": x + cos(a) * spread, "y": y + sin(a) * spread, "vx": cos(a) * v, "vy": sin(a) * v * 0.8 - speed * 0.45, "g": 0.42,
+			"life": life, "max_life": life, "size": zoom * (0.75 + randf() * 0.5), "color": Color.WHITE,
+			"rot": randf() * TAU, "rotv": randf_range(-0.4, 0.4), "scrap": randi() % SCRAPS, "hops": 3})
+
+
 func _start_run() -> void:
 	if level_no != 0 or sim.frame > 0:
 		load_level(0)
@@ -1456,6 +1546,7 @@ func _effects() -> void:
 					else:
 						_sprite_part("boom", e.x, e.y, 20.0, 0.0)
 					_sprite_part("pts", e.x, e.y - 20.0, 44.0, -1.6)
+				_scrap(e.x, e.y, 6, 7.0, 1.5)
 			"gem":
 				if not sega.has("spark_0"):
 					_burst(e.x, e.y, 6, Color.html(col["gemL"]), 4.4, 18)
@@ -1503,6 +1594,11 @@ func _effects() -> void:
 		q.x += q.vx
 		q.y += q.vy
 		q.vy += q.g
+		if q.has("hops") and q.hops > 0 and q.vy > 0.0 and sim.solid(int(q.x), int(q.y) + 6, "A", true): # scrap bounces
+			q.hops -= 1
+			q.vy *= -0.5
+			q.vx *= 0.7
+			q.rotv *= 0.6
 		if q.has("rotv"): # debris tumbles
 			q.rot += q.rotv
 		if q.has("spin"): # confetti: air drag, a slow fall, and a tumble

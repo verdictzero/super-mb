@@ -333,6 +333,41 @@ func _initialize() -> void:
 	main._to_title()
 	main._start_run()
 	main.phase = "play"
+	# machine scrap out of explosions
+	check("the debris pack has its machine parts", main.sega.has("scrap_0") and main.sega.has("scrap_63"))
+	main.parts.clear()
+	main._scrap(main.sim.p.x, main.sim.p.y - 200.0, 6, 7.0, 2.0)
+	check("an explosion throws out scrap", main.parts.size() == 6 and main.parts[0].has("scrap"))
+	# the enemy gallery
+	main.console.run("level enemy gallery")
+	var looks := {}
+	for o in main.sim.objs:
+		looks["%s%d" % [o.type, int(o.look)]] = true
+	check("the gallery has every enemy and makes the player invincible", main.gallery and main.god and looks.size() == main.GALLERY.size())
+	var top := 0
+	for x in int(main.level["width"]):
+		for y in int(main.level["height"]):
+			if main.level["terrain"][y * int(main.level["width"]) + x] != 0:
+				top = y if x == 0 else top
+				if y != top:
+					top = -99
+				break
+	check("the gallery is flat from end to end", top > 0)
+	main.sim.objs[0].alive = false
+	main.sim.p.x = 30.0 * 32 + main.GALLERY.size() * main.GALLERY_GAP * 32 * 6.0 + 40.0
+	var gallery_clock: int = main.play_time
+	await frames(4)
+	check("the gallery goes round for ever", main.sim.p.x < 30.0 * 32 + main.GALLERY.size() * main.GALLERY_GAP * 32 * 3.0 and main.sim.objs[0].alive and main.play_time == gallery_clock)
+	var gallery_lives: int = main.lives
+	main.sim._die("enemy")
+	main._hurt_check()
+	await frames(3)
+	check("nothing kills in the gallery", not main.sim.p.dead and main.lives == gallery_lives)
+	main.console.run("level 0")
+	check("leaving the gallery ends the invincibility", not main.gallery and not main.god)
+	main._to_title()
+	main._start_run()
+	main.phase = "play"
 	# run rules and the leaderboard
 	main.scores.persist = false
 	main.scores.reset()

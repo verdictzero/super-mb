@@ -8,7 +8,8 @@ const COMMANDS := [
 	["help", "", "list every command"],
 	["state", "", "phase, level, lives, funding, clocks"],
 	["levels", "", "list the levels with their numbers"],
-	["level", "<n|name>", "load a level by number or name"],
+	["level", "<n|name>", "load a level by number or name; /level gallery: endless flat run of every enemy, invincible"],
+	["gallery", "", "the enemy gallery (same as /level gallery)"],
 	["next", "", "next level"],
 	["prev", "", "previous level"],
 	["restart", "", "restart the act (clock keeps running)"],
@@ -165,8 +166,16 @@ func run(typed: String) -> void:
 					row = ""
 			if row != "":
 				say(row)
+		"gallery":
+			run("level gallery")
 		"level":
 			var n := -1
+			if not args.is_empty() and String(args[0]).to_lower() in ["gallery", "enemy", "enemies"]:
+				main.load_level(main.level_no, true)
+				main.phase = "play"
+				main.use_bot = false
+				say("enemy gallery: every enemy in turn, for ever. you cannot be hurt. /level <n> leaves.")
+				return
 			if not is_nan(num):
 				n = int(num)
 			elif not args.is_empty():

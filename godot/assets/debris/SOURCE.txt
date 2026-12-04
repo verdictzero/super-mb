@@ -1,0 +1,4 @@
+Machine-part debris made by scripts/debris-sprites.py from assets/debris/mech_bits.png of the
+project owner's own GaiaSphere demo (verdictzero/gaiasphere-demo): 64 cut-out photographs of
+broken machine parts, shrunk and redrawn here as pixel-art sprites (scrap_0 .. scrap_63).
+Delete this folder and explosions simply throw no scrap.

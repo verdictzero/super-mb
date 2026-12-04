@@ -165,7 +165,7 @@ func _draw() -> void:
 			"booster":
 				_named(tex, "booster_l" if float(o.get("dir", 1)) < 0 else "booster_r", pos)
 			"walker":
-				var kind := int(o.y0 / TILE) % 3 # which enemy this walker looks like, by the row it lives on
+				var kind := int(o.get("look", int(o.y0 / TILE) % 3)) # which enemy this walker looks like, by the row it lives on
 				var left := float(o.get("vx", 0.0)) < 0.0
 				if kind == 1 and _sega("mantis_%d" % ((sim.frame >> 4) & 1), pos.x + TILE / 2.0, pos.y + TILE, not left):
 					pass
@@ -175,7 +175,7 @@ func _draw() -> void:
 					_named(tex, "walker_%d" % ((sim.frame >> 3) & 1), pos)
 			"flyer":
 				var puff: int = [0, 1, 2, 3, 4, 4, 3, 2][(sim.frame >> 4) & 7] # the puffer swells and bristles in turn
-				if int(o.y0 / TILE) % 2 == 0 and _sega("bubbles_%d" % puff, pos.x + TILE / 2.0, pos.y + TILE + 8.0 + (6.0 if puff == 4 else 0.0), p.x > o.x + TILE / 2.0):
+				if int(o.get("look", int(o.y0 / TILE) % 2)) == 0 and _sega("bubbles_%d" % puff, pos.x + TILE / 2.0, pos.y + TILE + 8.0 + (6.0 if puff == 4 else 0.0), p.x > o.x + TILE / 2.0):
 					pass
 				elif not _sega("flyer_%d" % ((sim.frame >> 2) & 3), pos.x + TILE / 2.0, pos.y + TILE + 8.0, p.x > o.x + TILE / 2.0):
 					_named(tex, "flyer_%d" % ((sim.frame >> 2) & 1), pos)
@@ -223,6 +223,15 @@ func _draw() -> void:
 				var th := float(main.hat_tex.get_height()) * 2.0
 				draw_set_transform(Vector2(q.x - cx, q.y - cy), q.rot, Vector2.ONE)
 				draw_texture_rect(main.hat_tex, Rect2(-tw / 2.0, -th / 2.0, tw, th), false, Color(1, 1, 1, minf(1.0, a * 3.0)))
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		elif q.has("scrap"): # a broken machine part, tumbling
+			var sr = main.sega.get("scrap_%d" % q.scrap)
+			if sr != null:
+				var sw: float = float(sr[2]) * q.size
+				var sh: float = float(sr[3]) * q.size
+				draw_set_transform(Vector2(roundf(q.x - cx), roundf(q.y - cy)), snappedf(q.rot, PI / 8.0), Vector2.ONE)
+				draw_texture_rect_region(sr[4], Rect2(-sw / 2.0, -sh / 2.0, sw, sh), Rect2(float(sr[0]), float(sr[1]), float(sr[2]), float(sr[3])),
+					Color(1, 1, 1, 1.0 if q.life > 16.0 or int(q.life) % 4 < 2 else 0.0)) # it blinks out, as sprites do
 				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		elif q.get("debris", false): # a broken plate: dark edge, flat face, turning as it flies
 			draw_set_transform(Vector2(q.x - cx, q.y - cy), q.rot, Vector2.ONE)

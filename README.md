@@ -254,6 +254,16 @@ The GAME OVER / TIME OVER lettering and the "100" are left as supplied.
 
 None of this is in the web demo.
 
+**Scrap.** Enemies and the boss throw out broken machine parts when they blow up: 64 pieces made
+by `scripts/debris-sprites.py` from the cut-out debris photographs of the GaiaSphere demo
+(`assets/debris/mech_bits.png` there), shrunk and redrawn as outlined pixel sprites in
+`godot/assets/debris`. They tumble, bounce off the ground and blink out.
+
+**Enemy gallery.** `/level gallery` (or `/gallery`) in the debug console loads an endless, dead
+flat run through the current zone with one of every enemy in turn, over and over. Nothing can
+hurt the player there and the clocks stand still; `/level <n>` leaves it. A new enemy is added to
+the gallery by adding it to `GALLERY` in `main.gd`.
+
 ## Player
 
 The player is a photo head riding upright inside a clear rolling sphere, a little under two tiles
