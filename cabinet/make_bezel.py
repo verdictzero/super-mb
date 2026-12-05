@@ -10,14 +10,14 @@ from ezdxf import units
 
 # --- measurements (inches) -------------------------------------------------
 OUTER_W = 25.0          # left-right
-OUTER_H = 25 + 3 / 8    # top-bottom
+OUTER_H = 25.5          # top-bottom
 INNER_W = 13.5          # monitor opening, portrait
 INNER_H = 21.0
 
 TOP_MAX = 3.25          # top border must not exceed this
 BOTTOM_MAX = 1 + 7 / 8  # bottom border must not exceed this
 
-# Top + bottom borders must total OUTER_H - INNER_H (4 3/8"), which is 3/4"
+# Top + bottom borders must total OUTER_H - INNER_H (4 1/2"), which is 5/8"
 # less than the two maximums combined. Split that slack evenly so each border
 # sits the same amount under its limit. Override TOP_BORDER to shift it.
 _slack = (TOP_MAX + BOTTOM_MAX) - (OUTER_H - INNER_H)

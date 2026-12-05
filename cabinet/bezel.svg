@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="25in" height="25.375in" viewBox="0 0 25 25.375">
-  <title>Cabinet monitor bezel - 25 x 25.375 in, opening 13.5 x 21 in</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="25in" height="25.5in" viewBox="0 0 25 25.5">
+  <title>Cabinet monitor bezel - 25 x 25.5 in, opening 13.5 x 21 in</title>
   <g fill="none" stroke-width="0.01">
-    <rect id="outer" x="0" y="0" width="25" height="25.375" stroke="#000000"/>
-    <rect id="opening" x="5.75" y="2.875" width="13.5" height="21" stroke="#ff0000"/>
+    <rect id="outer" x="0" y="0" width="25" height="25.5" stroke="#000000"/>
+    <rect id="opening" x="5.75" y="2.9375" width="13.5" height="21" stroke="#ff0000"/>
   </g>
 </svg>
