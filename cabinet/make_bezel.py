@@ -9,7 +9,7 @@ import ezdxf
 from ezdxf import units
 
 # --- measurements (inches) -------------------------------------------------
-OUTER_W = 25.0          # left-right
+OUTER_W = 24 + 5 / 16   # left-right
 OUTER_H = 25.5          # top-bottom
 INNER_W = 13.5          # monitor opening, portrait
 INNER_H = 21.0
