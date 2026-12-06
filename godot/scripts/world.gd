@@ -44,8 +44,7 @@ func _sega(sprite: String, x: float, bottom: float, flip: bool = false, zoom: fl
 	var w := float(r[2]) * zoom
 	var h := float(r[3]) * zoom
 	var dest := Rect2(roundf(x - w / 2.0), roundf(bottom - h - lift), w, h)
-	if flip:
-		dest.position.x += w
+	if flip: # a negative width mirrors the sprite where it stands (the rectangle does not move)
 		dest.size.x = -w
 	var src := Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3]))
 	if r.size() > 5: # an enemy: its ink outline first
@@ -277,10 +276,10 @@ func _draw() -> void:
 					var ch: float = float(cr[3]) * 2.0
 					var at := Vector2(roundf(c.x - cx), roundf(c.y - cy))
 					var dest := Rect2(at.x - cw / 2.0, at.y, cw, ch) # a bat-bot: its cups on the ceiling
-					if wall: # a claw-bot: its back to the wall, guns out into the air (they point left as drawn)
-						dest = Rect2(at.x - cw, at.y - ch / 2.0, cw, ch) if c.side < 0.0 else Rect2(at.x + cw, at.y - ch / 2.0, -cw, ch)
+					if wall: # a claw-bot: it faces the wall it clings to (it points left as drawn)
+						dest = Rect2(at.x - cw, at.y - ch / 2.0, -cw, ch) if c.side < 0.0 else Rect2(at.x, at.y - ch / 2.0, cw, ch)
 					elif c.dir > 0.0:
-						dest = Rect2(at.x + cw / 2.0, at.y, -cw, ch)
+						dest = Rect2(at.x - cw / 2.0, at.y, -cw, ch)
 					var csrc := Rect2(float(cr[0]), float(cr[1]), float(cr[2]), float(cr[3]))
 					for off in [Vector2(2, 0), Vector2(-2, 0), Vector2(0, 2), Vector2(0, -2)]:
 						draw_texture_rect_region(cr[5], Rect2(dest.position + off, dest.size), csrc)
@@ -456,7 +455,7 @@ func _boss(b: Dictionary, cx: float, cy: float) -> void:
 	if main.hat_tex != null:
 		var hw := float(main.hat_tex.get_width()) * 2.0
 		var hh := float(main.hat_tex.get_height()) * 2.0
-		draw_set_transform(at + Vector2(0, -r * 0.2), sin(t / 11.0) * 0.06 + float(b.vx) * 0.012, Vector2(-1.0 if float(b.vx) > 0.0 else 1.0, 1.0))
+		draw_set_transform(at + Vector2(0, -r * 0.2), sin(t / 11.0) * 0.06 + float(b.vx) * 0.012, Vector2(-1.0 if float(b.vx) < 0.0 else 1.0, 1.0)) # the brim leads
 		draw_texture_rect(main.hat_tex, Rect2(-hw / 2.0, -hh, hw, hh), false, Color(1.0 + white * 9.0, 1.0 + white * 9.0, 1.0 + white * 9.0))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if b.awake and int(b.hp) > 0: # its health, along the bottom of the screen
