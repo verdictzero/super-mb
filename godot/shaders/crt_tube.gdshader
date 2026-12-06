@@ -9,7 +9,7 @@ uniform sampler2D u_tex : filter_linear, repeat_disable;
 uniform sampler2D u_bloom : filter_linear, repeat_disable;
 uniform vec2 u_out = vec2(1280.0, 720.0); // output size in pixels
 uniform float u_frame = 0.0;
-uniform float u_curve = 0.4;
+uniform float u_curve = 0.3; // was 0.4: a quarter less curvature
 uniform float u_scan = 0.7;
 uniform float u_glow = 0.6;
 uniform float u_mask_amt = 0.85;

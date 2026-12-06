@@ -4,7 +4,7 @@ config_version=5
 [application]
 
 config/name="Super MB"
-config/version="1.24.1"
+config/version="1.24.2"
 boot_splash/bg_color=Color(0.027, 0.063, 0.133, 1)
 boot_splash/image="res://splash.png"
 boot_splash/fullsize=true

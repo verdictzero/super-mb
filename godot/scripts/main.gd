@@ -771,6 +771,7 @@ func _physics_process(_delta: float) -> void:
 				boss.y = boss.home.y
 				boss.vy = 0.0
 				boss.awake = false
+				play_music(level_music())
 			drops.clear()
 			invuln = 0
 			sim.reset(true)
@@ -988,8 +989,10 @@ func play_music(track: String) -> void:
 func level_music() -> String:
 	var tracks: Array = MUSIC.get(String(level.get("theme", "")), MUSIC["meadow"])
 	var act := int(level.get("act", 1))
-	if act >= 3:
+	if boss != null and boss.awake and int(boss.hp) > 0 and not in_room: # the boss track is for the fight itself, no more
 		return BOSS_MUSIC[(level_no / 3) % BOSS_MUSIC.size()]
+	if act >= 3: # act 3 runs to the zone's act 1 music
+		return tracks[0]
 	return tracks[(act - 1) % tracks.size()]
 
 
@@ -1559,6 +1562,7 @@ func _boss_tick() -> void:
 		boss.awake = true
 		boss["shut"] = clock
 		sfx.play("slam")
+		play_music(level_music())
 	# the arena is shut once the fight is on: a gate at its near end, the level's edge at the far one
 	var gate: float = boss.x0 - BOSS_R
 	if p.x < gate + Sim.R + 8.0:
@@ -1615,6 +1619,7 @@ func _boss_tick() -> void:
 				_sprite_part("blast_f", p.x - push.x * Sim.R * 1.5, p.y - push.y * Sim.R * 1.5, 60.0, -0.5, 3.0)
 			if boss.hp <= 0:
 				sfx.play("slam")
+				play_music(level_music())
 				_confetti(boss.x, boss.y)
 				for i in 20: # it bursts open: funding for the taking
 					var a := PI + (i + 0.5) / 20.0 * PI

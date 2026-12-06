@@ -559,10 +559,17 @@ func _initialize() -> void:
 	main.phase = "play"
 	main.use_bot = false
 	main.god = true
+	var act1_track: String = main.MUSIC[String(main.level["theme"])][0]
+	check("act 3 plays the zone's act 1 music until the boss", main.music_track == act1_track and main.level_music() == act1_track)
 	main.sim.p.x = main.boss.x0 + 80.0
 	main.sim.p.y = main.boss.home.y
 	await frames(3)
 	check("the boss wakes when the player is in the arena", main.boss.awake)
+	check("the boss music plays during the fight", main.music_track in main.BOSS_MUSIC)
+	main.boss.hp = 0
+	main.play_music(main.level_music())
+	check("and not after the boss is beaten", main.music_track == act1_track)
+	main.boss.hp = main.BOSS_HP
 	main.sim.p.x = main.boss.x0 - main.BOSS_R - 300.0
 	await frames(3)
 	check("the player cannot go back into the level", float(main.sim.p.x) >= main.boss.x0 - main.BOSS_R + 28.0)
