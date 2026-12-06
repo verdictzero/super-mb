@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Generate the cabinet monitor bezel as DXF + SVG (units: inches, 1:1).
 
+Writes bezel.dxf / bezel.svg (whole panel) and bezel-left.dxf /
+bezel-right.dxf (the panel split down the vertical centerline).
+
     pip install ezdxf && python3 cabinet/make_bezel.py
 """
 from pathlib import Path
@@ -63,6 +66,28 @@ svg = f"""<?xml version="1.0" encoding="UTF-8"?>
 """
 (here / "bezel.svg").write_text(svg)
 
+# Halves: split on the vertical centerline with a straight butt seam. Each half
+# is one closed outline, moved so its own bottom-left corner is at the origin.
+CX = OUTER_W / 2
+OPEN_TOP = BOTTOM_BORDER + INNER_H
+HALVES = {
+    "left": [(0, 0), (CX, 0), (CX, BOTTOM_BORDER), (SIDE_BORDER, BOTTOM_BORDER),
+             (SIDE_BORDER, OPEN_TOP), (CX, OPEN_TOP), (CX, OUTER_H), (0, OUTER_H)],
+    "right": [(CX, 0), (OUTER_W, 0), (OUTER_W, OUTER_H), (CX, OUTER_H),
+              (CX, OPEN_TOP), (SIDE_BORDER + INNER_W, OPEN_TOP),
+              (SIDE_BORDER + INNER_W, BOTTOM_BORDER), (CX, BOTTOM_BORDER)],
+}
+for name, pts in HALVES.items():
+    x0 = min(x for x, _ in pts)
+    half = ezdxf.new("R2010", setup=False)
+    half.units = units.IN
+    half.header["$MEASUREMENT"] = 0
+    half.layers.add("OUTLINE", color=7)
+    half.modelspace().add_lwpolyline([(x - x0, y) for x, y in pts], close=True,
+                                     dxfattribs={"layer": "OUTLINE"})
+    half.saveas(here / f"bezel-{name}.dxf")
+
 print(f"outer   {OUTER_W:g} x {OUTER_H:g}")
+print(f"halves  {CX:g} x {OUTER_H:g} each")
 print(f"opening {INNER_W:g} x {INNER_H:g}")
 print(f"borders top {TOP_BORDER:g}  bottom {BOTTOM_BORDER:g}  sides {SIDE_BORDER:g}")
