@@ -381,7 +381,7 @@ func _initialize() -> void:
 	for o in main.sim.objs:
 		if o.type in ["walker", "flyer"]:
 			late["%s%d" % [o.type, int(o.look)]] = true
-	check("new robots come in over the zones", first_zone <= 2 and late.has("walker9") and late.has("flyer5") and late.size() >= 10)
+	check("new robots come in over the zones", first_zone <= 2 and late.has("walker9") and late.has("flyer2") and late.size() >= 10)
 	main._to_title()
 	main._start_run()
 	main.phase = "play"

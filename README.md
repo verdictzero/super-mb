@@ -261,8 +261,8 @@ by `scripts/debris-sprites.py` from the cut-out debris photographs of the GaiaSp
 
 **Robots.** `godot/assets/bots` (cut by `scripts/bot-sprites.py` from two sheets the project
 owner supplied) adds eleven robots as further looks for the two kinds of enemy: the walkers
-helmet, turtle, gunner, shell, tank, drill tank and the big mech, and the flyers dragonfly,
-bat-bot, claw-bot and saucer. They behave as walkers and flyers always have (the sim is
+helmet, turtle, gunner, shell, tank, drill tank and the big mech, and the flyers dragonfly
+and saucer, and the crawlers bat-bot and claw-bot. They behave as walkers and flyers always have (the sim is
 untouched); which one an enemy is, is picked from where it stands. They come in over the zones:
 the first zone has only the old enemies, and each zone after adds two walkers and one flyer, the
 newest walker turning up most, until the mech arrives in the fifth.
@@ -283,9 +283,9 @@ Only the explosions and the points keep their own colours.
 
 **Shooters, crawlers, outlines.** The gunner and the tank walk as before but stop to fire a
 plasma ball at a player in front of them (`SHOOTERS` in `main.gd`, with the mech). The spiker is
-gone. Turtles also cling to vertical faces and go up and down them, and shells hang from
-ceilings and go along them (`_spawn_crawlers` finds walls of three tiles or more and ceilings of
-four or more with a floor beneath, seventy tiles apart; turtles from the second zone, shells from
+gone. Claw-bots cling to vertical faces and go up and down them, and bat-bots walk along
+ceilings on their cups (`_spawn_crawlers` finds walls of three tiles or more and ceilings of
+four or more with a floor beneath, seventy tiles apart; claw-bots from the second zone, bat-bots from
 the third). Rolling, jumping or speed destroys a crawler; otherwise it hurts. Every enemy sprite
 is recoloured to the zone's palette and drawn over a one-pixel ink outline. The gallery has a
 block in the air for the crawlers.

@@ -268,21 +268,23 @@ func _draw() -> void:
 
 
 	if not main.in_room:
-		for c in main.crawlers: # turtles on walls, shells under ceilings: the sprite turned so its feet are on the face
+		for c in main.crawlers: # claw-bots on walls, bat-bots under ceilings; both are drawn that way up already
 			if c.alive and absf(c.x - cx - view.x / 2.0) < view.x:
 				var wall: bool = c.kind == "wall"
-				var cr = main.sega.get("bot_turtle_%d" % ((sim.frame / 6) % 6) if wall else "bot_shell_%d" % ((sim.frame / 14) % 4))
+				var cr = main.sega.get("bot_clawbot_%d" % ((sim.frame / 6) % 4) if wall else "bot_batbot_%d" % ((sim.frame / 5) % 6))
 				if cr != null:
 					var cw: float = float(cr[2]) * 2.0
 					var ch: float = float(cr[3]) * 2.0
-					var turn: float = PI if not wall else (PI / 2.0 if c.side > 0.0 else -PI / 2.0)
-					var mirror: bool = (c.dir > 0.0) == (c.side > 0.0) if wall else c.dir < 0.0
-					draw_set_transform(Vector2(roundf(c.x - cx), roundf(c.y - cy)), turn, Vector2.ONE)
+					var at := Vector2(roundf(c.x - cx), roundf(c.y - cy))
+					var dest := Rect2(at.x - cw / 2.0, at.y, cw, ch) # a bat-bot: its cups on the ceiling
+					if wall: # a claw-bot: its back to the wall, guns out into the air (they point left as drawn)
+						dest = Rect2(at.x - cw, at.y - ch / 2.0, cw, ch) if c.side < 0.0 else Rect2(at.x + cw, at.y - ch / 2.0, -cw, ch)
+					elif c.dir > 0.0:
+						dest = Rect2(at.x + cw / 2.0, at.y, -cw, ch)
 					var csrc := Rect2(float(cr[0]), float(cr[1]), float(cr[2]), float(cr[3]))
 					for off in [Vector2(2, 0), Vector2(-2, 0), Vector2(0, 2), Vector2(0, -2)]:
-						draw_texture_rect_region(cr[5], Rect2(Vector2(cw / 2.0 if mirror else -cw / 2.0, -ch) + off, Vector2(-cw if mirror else cw, ch)), csrc)
-					draw_texture_rect_region(cr[4], Rect2(cw / 2.0 if mirror else -cw / 2.0, -ch, -cw if mirror else cw, ch), csrc)
-					draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+						draw_texture_rect_region(cr[5], Rect2(dest.position + off, dest.size), csrc)
+					draw_texture_rect_region(cr[4], dest, csrc)
 	for q in main.shots: # a mech's plasma: a bright ball with a flickering halo
 		var at := Vector2(roundf(q.x - cx), roundf(q.y - cy))
 		draw_circle(at, 11.0, Color(0.08, 0.04, 0.18))

@@ -64,7 +64,7 @@ const PACKS := ["sega", "smw", "mgz", "blast", "debris", "bots"]
 # They come in over the zones, in this order: two more walkers and one more flyer each zone.
 const WALK_BOTS := [["helmet", 4, 8, 2.0], ["turtle", 6, 6, 2.0], ["gunner", 4, 8, 2.0], ["shell", 4, 14, 2.0], ["tank", 2, 6, 2.0],
 	["drilltank", 2, 4, 2.0], ["mech", 4, 12, 2.0]]
-const FLY_BOTS := [["dragonfly", 4, 2, 2.0], ["batbot", 6, 5, 2.0], ["clawbot", 4, 6, 2.0], ["saucer", 4, 4, 2.0]]
+const FLY_BOTS := [["dragonfly", 4, 2, 2.0], ["saucer", 4, 4, 2.0]] # the bat-bot and the claw-bot are crawlers, below
 const SCRAPS := 64 # broken machine parts in the debris pack: scrap_0 .. scrap_63
 const BLAST_FRAMES := {"blast_m": 24, "blast_b": 24, "blast_h": 23, "blast_g": 21, "blast_G": 24, "blast_f": 24, "blast_fire": 12}
 const BLAST_GROUND := ["blast_h", "blast_g", "blast_G", "blast_fire"] # these stand on the ground; the rest are centred # explosion animations in the blast pack
@@ -143,7 +143,7 @@ var hat_tex: Texture2D
 # the enemy gallery (console: /level gallery): an endless flat run with every kind of enemy in
 # turn, where nothing can hurt the player. GALLERY lists them: object type, and which look.
 const GALLERY := [["walker", 0], ["walker", 1], ["slab", 0], ["flyer", 0], ["flyer", 1], ["walker", 3], ["walker", 4], ["flyer", 2],
-	["walker", 5], ["walker", 6], ["flyer", 3], ["walker", 7], ["walker", 8], ["flyer", 4], ["walker", 9], ["flyer", 5]]
+	["walker", 5], ["walker", 6], ["flyer", 3], ["walker", 7], ["walker", 8], ["walker", 9]]
 const GALLERY_GAP := 8 # tiles between one enemy and the next
 var gallery := false
 # the mech (walker look 9) stands where it is, faces the player, and shoots
@@ -160,8 +160,8 @@ const SHOOTERS := {9: [true, 130, 26, 66.0, 36.0], 5: [false, 150, 26, 46.0, 58.
 # walkers by look, in the order the zones bring them in (look 2, the spiker, is gone)
 const INKED := ["walker_", "flyer_", "mantis_", "bubbles_", "bot_"] # enemy sprites: drawn with an ink outline
 const WALK_ORDER := [0, 1, 3, 4, 5, 6, 7, 8, 9]
-# crawlers: turtles that cling to vertical faces and go up and down them, and shells that hang
-# from ceilings and go along them. They are not the sim's: main moves them and tests the touch.
+# crawlers: claw-bots that cling to vertical faces and go up and down them, and bat-bots that
+# walk along ceilings, hanging by their cups. They are not the sim's: main moves them and tests the touch.
 # {kind: "wall"|"ceil", x, y: where its feet are, a, b: the ends of its beat, dir, side, alive}
 const CRAWL_SPEED := 0.8
 var crawlers: Array = []
@@ -1219,12 +1219,12 @@ func _full(tx: int, ty: int) -> bool:
 
 
 ## Find the level's vertical faces (three tiles or more of wall with air beside it) and ceilings
-## (four tiles or more with three tiles of air beneath, and a floor within nine), and put crawlers on some: turtles on the
-## walls from the second zone on, shells on the ceilings from the third. At least seventy tiles
+## (four tiles or more with three tiles of air beneath, and a floor within nine), and put crawlers on some: claw-bots on the
+## walls from the second zone on, bat-bots on the ceilings from the third. At least seventy tiles
 ## apart, and none near the start or the end.
 func _spawn_crawlers() -> void:
 	crawlers.clear()
-	if not sega.has("bot_turtle_0") or in_room:
+	if not sega.has("bot_batbot_0") or in_room:
 		return
 	var lw := int(level["width"])
 	var lh := int(level["height"])
