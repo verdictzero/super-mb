@@ -184,11 +184,10 @@ func _draw() -> void:
 				elif not _sega("walker_%d" % ((sim.frame >> 3) & 3), pos.x + TILE / 2.0, pos.y + TILE, left):
 					_named(tex, "walker_%d" % ((sim.frame >> 3) & 1), pos)
 			"flyer", "hover":
-				var puff: int = [0, 1, 2, 3, 4, 4, 3, 2][(sim.frame >> 4) & 7] # the puffer swells and bristles in turn
 				var fly := int(o.get("look", int(o.y0 / TILE) % 2))
 				if fly >= 2 and fly - 2 < main.FLY_BOTS.size() and _bot(main.FLY_BOTS[fly - 2], pos.x + TILE / 2.0, pos.y + TILE + 8.0, p.x > o.x + TILE / 2.0):
 					pass
-				elif fly == 0 and _sega("bubbles_%d" % puff, pos.x + TILE / 2.0, pos.y + TILE + 8.0 + (6.0 if puff == 4 else 0.0), p.x > o.x + TILE / 2.0):
+				elif fly == 0 and _sega("bubbles_4", pos.x + TILE / 2.0, pos.y + TILE + 14.0, p.x > o.x + TILE / 2.0): # the puffer, always bristling
 					pass
 				elif not _sega("flyer_%d" % ((sim.frame >> 2) & 3), pos.x + TILE / 2.0, pos.y + TILE + 8.0, p.x > o.x + TILE / 2.0):
 					_named(tex, "flyer_%d" % ((sim.frame >> 2) & 1), pos)

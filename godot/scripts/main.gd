@@ -791,6 +791,7 @@ func _physics_process(_delta: float) -> void:
 			return
 		sim.step(k[0], k[1], k[2], k[3])
 		_mantis_tick()
+		_bubbles_tick()
 		_mech_tick()
 		_body_hits(k[2])
 		_crawler_tick()
@@ -1259,7 +1260,7 @@ func look_sprite(type: String, look: int) -> String:
 		return "mantis_0" if look == 1 else "walker_0"
 	if look >= 2 and look - 2 < FLY_BOTS.size():
 		return "bot_%s_0" % FLY_BOTS[look - 2][0]
-	return "bubbles_0" if look == 0 else "flyer_0"
+	return "bubbles_4" if look == 0 else "flyer_0"
 
 
 ## The body of an enemy standing with its tile at (x, y), in the level: what is drawn, a little
@@ -1416,6 +1417,18 @@ func _crawler_tick() -> void:
 				p.ysp = -p.ysp
 		elif invuln == 0:
 			sim._die("enemy")
+
+
+## Bubbles (flyer look 0) float about: on top of the sim's rise and fall they drift slowly from
+## side to side, where there is room to. For a person's runs, like the rest.
+func _bubbles_tick() -> void:
+	for o in sim.objs:
+		if not o.alive or int(o.get("look", -1)) != 0 or not (o.type == "flyer" or o.get("air", false)) or absf(o.x - sim.p.x) > 1200.0:
+			continue
+		if not o.has("bx"):
+			o["bx"] = o.x
+			o["drift"] = 44.0 if _fits("flyer", 0, o.x - 44.0, o.y0) and _fits("flyer", 0, o.x + 44.0, o.y0) else 0.0
+		o.x = o.bx + sin((sim.frame + o.bx * 0.7) / 41.0) * o.drift
 
 
 ## Mantises sit, spring MANTIS_REACH tiles to where there is ground to land on (turning round when

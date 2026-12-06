@@ -539,6 +539,21 @@ func _initialize() -> void:
 	main._to_title()
 	main._start_run()
 	main.phase = "play"
+	# bubbles float about
+	main.console.run("level gallery")
+	var bub = null
+	for o in main.sim.objs:
+		if bub == null and o.type == "flyer" and int(o.look) == 0:
+			bub = o
+	main.sim.p.x = bub.x - 300.0
+	var bub_x: float = bub.x
+	var bub_y: float = bub.y
+	await frames(40)
+	check("bubbles drift sideways as well as up and down", absf(bub.x - bub_x) > 4.0 and bub.y != bub_y and main.look_sprite("flyer", 0) == "bubbles_4")
+	main.console.run("level 0")
+	main._to_title()
+	main._start_run()
+	main.phase = "play"
 	# run rules and the leaderboard
 	main.scores.persist = false
 	main.scores.reset()
