@@ -1557,7 +1557,14 @@ func _boss_tick() -> void:
 		if p.x < boss.x0 + TILE:
 			return
 		boss.awake = true
+		boss["shut"] = clock
 		sfx.play("slam")
+	# the arena is shut once the fight is on: a gate at its near end, the level's edge at the far one
+	var gate: float = boss.x0 - BOSS_R
+	if p.x < gate + Sim.R + 8.0:
+		p.x = gate + Sim.R + 8.0
+		p.xsp = maxf(0.0, p.xsp)
+		p.gsp = maxf(0.0, p.gsp)
 	if boss.flash > 0:
 		boss.flash -= 1
 	# roll: faster with every hit taken, turning at walls, drops and the ends of its stretch

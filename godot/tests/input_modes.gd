@@ -554,6 +554,22 @@ func _initialize() -> void:
 	main._to_title()
 	main._start_run()
 	main.phase = "play"
+	# the boss arena shuts behind the player
+	main.load_level(2)
+	main.phase = "play"
+	main.use_bot = false
+	main.god = true
+	main.sim.p.x = main.boss.x0 + 80.0
+	main.sim.p.y = main.boss.home.y
+	await frames(3)
+	check("the boss wakes when the player is in the arena", main.boss.awake)
+	main.sim.p.x = main.boss.x0 - main.BOSS_R - 300.0
+	await frames(3)
+	check("the player cannot go back into the level", float(main.sim.p.x) >= main.boss.x0 - main.BOSS_R + 28.0)
+	main.god = false
+	main._to_title()
+	main._start_run()
+	main.phase = "play"
 	# run rules and the leaderboard
 	main.scores.persist = false
 	main.scores.reset()

@@ -72,7 +72,10 @@ func _draw() -> void:
 	var p: Dictionary = sim.p
 	var lw := int(level["width"])
 	var lh := int(level["height"])
-	cam.x += (clampf(p.x - view.x * 0.42, 0.0, maxf(0.0, lw * TILE - view.x)) - cam.x) * 0.2
+	var cam_left := 0.0 # in a boss fight the view stays in the arena too
+	if main.boss != null and main.boss.awake and not main.in_room:
+		cam_left = minf(float(main.boss.x0) - main.BOSS_R - 40.0, maxf(0.0, lw * TILE - view.x))
+	cam.x += (clampf(p.x - view.x * 0.42, cam_left, maxf(cam_left, lw * TILE - view.x)) - cam.x) * 0.2
 	cam.y += (clampf(p.y - view.y * 0.58, 0.0, maxf(0.0, lh * TILE - view.y)) - cam.y) * 0.22
 	if look != null:
 		cam = look
@@ -294,6 +297,16 @@ func _draw() -> void:
 			var did := int(main.names.get("coin_%d" % main.coin_frame(q.life * 0.1, 3.0), 0))
 			draw_texture_rect_region(main.tiles_tex, Rect2(q.x - cx - 16.0, q.y - cy - 16.0, 32, 32), Rect2(((did - 1) % 32) * 32, ((did - 1) / 32) * 32, 32, 32))
 	if main.boss != null and not main.in_room:
+		if main.boss.awake and int(main.boss.hp) > 0: # the gate that shuts the arena: a pillar of hazard-striped bars
+			var gx: float = roundf(float(main.boss.x0) - main.BOSS_R - cx)
+			var floor_y: float = roundf(float(main.boss.home.y) + main.BOSS_R - cy)
+			var rise: float = minf(1.0, float(int(main.clock) - int(main.boss.get("shut", main.clock))) / 14.0)
+			var gh: float = 9.0 * TILE * rise
+			draw_rect(Rect2(gx - 16.0, floor_y - gh, 20.0, gh), Color(0.08, 0.04, 0.18))
+			for k in int(gh / 16.0):
+				draw_rect(Rect2(gx - 13.0, floor_y - (k + 1) * 16.0 + 2.0, 14.0, 12.0), Color.html("#ffd21e") if (k + int(main.clock) / 8) % 2 == 0 else Color.html("#3a3550"))
+			draw_rect(Rect2(gx - 20.0, floor_y - gh - 8.0, 28.0, 10.0), Color(0.08, 0.04, 0.18))
+			draw_rect(Rect2(gx - 17.0, floor_y - gh - 6.0, 22.0, 6.0), Color.html("#ff2a6a") if (int(main.clock) / 10) % 2 == 0 else Color.html("#ffd21e"))
 		_boss(main.boss, cx, cy)
 	if not main.in_room:
 		for at in main.rings:

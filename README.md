@@ -306,6 +306,10 @@ player is stood on the nearest ground to the ring it went in by, at rest and saf
 seconds, and that spot is where a later fall brings it back; what was collected there is in the
 act's funding.
 
+**The arena shuts.** When the boss wakes, a gate rises at the near end of its arena: the player
+cannot go back into the level, and the view stays in the arena, until the boss is beaten or the
+player falls and comes back.
+
 **Enemy gallery.** `/level gallery` (or `/gallery`) in the debug console loads an endless, dead
 flat run through the current zone with one of every enemy in turn, over and over. Nothing can
 hurt the player there and the clocks stand still; `/level <n>` leaves it. A new enemy is added to
