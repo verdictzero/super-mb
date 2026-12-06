@@ -343,16 +343,17 @@ func _initialize() -> void:
 	var looks := {}
 	for o in main.sim.objs:
 		looks["%s%d" % [o.type, int(o.look)]] = true
-	check("the gallery has every enemy and makes the player invincible", main.gallery and main.god and looks.size() == main.GALLERY.size())
-	var top := 0
-	for x in int(main.level["width"]):
-		for y in int(main.level["height"]):
-			if main.level["terrain"][y * int(main.level["width"]) + x] != 0:
-				top = y if x == 0 else top
-				if y != top:
-					top = -99
-				break
-	check("the gallery is flat from end to end", top > 0)
+	check("the gallery has every enemy and makes the player invincible", main.gallery and main.god and looks.size() == main.GALLERY.size() - 1 and not looks.has("walker2"))
+	var floor_y := -1.0
+	var gallery_flat := true
+	for tx in range(2, int(main.level["width"]) - 2, 3):
+		var gy := 0
+		while gy < int(main.level["height"]) and not (main._full(tx, gy) and main._full(tx, gy + 1) and main._full(tx, mini(gy + 4, int(main.level["height"]) - 1))):
+			gy += 1
+		if floor_y < 0.0:
+			floor_y = gy
+		gallery_flat = gallery_flat and gy == int(floor_y)
+	check("the gallery is flat from end to end", gallery_flat and floor_y > 0.0)
 	main.sim.objs[0].alive = false
 	main.sim.p.x = 30.0 * 32 + main.GALLERY.size() * main.GALLERY_GAP * 32 * 6.0 + 40.0
 	var gallery_clock: int = main.play_time
@@ -430,6 +431,54 @@ func _initialize() -> void:
 	await frames(12)
 	check("a shot hits like an enemy", int(main.sim.p.gems) == 0 and main.invuln > 0)
 	main.console.run("level 0")
+	main._to_title()
+	main._start_run()
+	main.phase = "play"
+	# the gunner and the tank shoot too; crawlers on walls and ceilings
+	main.console.run("level gallery")
+	for look in [5, 7]:
+		var gun = null
+		for o in main.sim.objs:
+			if gun == null and o.type == "walker" and int(o.look) == look:
+				gun = o
+		main.shots.clear()
+		var fired := false
+		for step in 60:
+			main.sim.p.x = gun.x + (-200.0 if float(gun.vx) < 0.0 else 232.0)
+			await frames(4)
+			fired = fired or main.shots.size() >= 1
+		check("walker %d stops and shoots at a player in front of it" % look, fired)
+	var kinds := {}
+	for c in main.crawlers:
+		if not kinds.has(c.kind):
+			kinds[c.kind] = c
+	check("the gallery has crawlers on a wall and under a ceiling", kinds.has("wall") and kinds.has("ceil"))
+	var hanger: Dictionary = kinds["ceil"]
+	var from_x: float = hanger.x
+	main.sim.p.x = hanger.x - 500.0
+	await frames(30)
+	check("a ceiling crawler goes along its ceiling", hanger.x != from_x and hanger.y == kinds["ceil"].y)
+	main.sim.p.x = hanger.x
+	main.sim.p.y = hanger.y + 20.0
+	main.sim.p.rolling = true
+	main.sim.p.grounded = false
+	await frames(2)
+	check("rolling into a crawler destroys it", not hanger.alive)
+	main.console.run("level 9")
+	var walls := 0
+	var spikers := 0
+	for c in main.crawlers:
+		walls += 1 if c.kind == "wall" else 0
+	for o in main.sim.objs:
+		spikers += 1 if o.type == "walker" and int(o.look) == 2 else 0
+	print("crawlers in level 9: ", main.crawlers.size(), " walls ", walls)
+	check("levels have crawlers and no spikers", main.crawlers.size() >= 2 and spikers == 0)
+	var outlined := true
+	for sprite in main.sega:
+		for k in main.INKED:
+			if String(sprite).begins_with(k):
+				outlined = outlined and main.sega[sprite].size() == 6
+	check("every enemy sprite has its ink outline", outlined and main.sega["bot_mech_0"].size() == 6 and main.sega["walker_0"].size() == 6)
 	main._to_title()
 	main._start_run()
 	main.phase = "play"

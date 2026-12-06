@@ -142,7 +142,7 @@ var boss = null # {x, y, vx, vy, hp, flash, ang, x0, x1, home, goal, awake, dead
 var hat_tex: Texture2D
 # the enemy gallery (console: /level gallery): an endless flat run with every kind of enemy in
 # turn, where nothing can hurt the player. GALLERY lists them: object type, and which look.
-const GALLERY := [["walker", 0], ["walker", 1], ["walker", 2], ["flyer", 0], ["flyer", 1], ["walker", 3], ["walker", 4], ["flyer", 2],
+const GALLERY := [["walker", 0], ["walker", 1], ["slab", 0], ["flyer", 0], ["flyer", 1], ["walker", 3], ["walker", 4], ["flyer", 2],
 	["walker", 5], ["walker", 6], ["flyer", 3], ["walker", 7], ["walker", 8], ["flyer", 4], ["walker", 9], ["flyer", 5]]
 const GALLERY_GAP := 8 # tiles between one enemy and the next
 var gallery := false
@@ -153,6 +153,18 @@ const MECH_AIM := 26 # of those, the frames it has its arm out: it fires halfway
 const MECH_SEES := 15 # tiles
 const SHOT_SPEED := 5.0
 var shots: Array = [] # its shots: {x, y, vx, life}
+# every walker that shoots, by look: [stands still, frames from shot to shot, frames stopped to
+# fire, muzzle: pixels ahead of its middle, pixels above its feet]. The gunner and the tank walk,
+# and stop to fire at a player in front of them.
+const SHOOTERS := {9: [true, 130, 26, 66.0, 36.0], 5: [false, 150, 26, 46.0, 58.0], 7: [false, 170, 26, 38.0, 26.0]}
+# walkers by look, in the order the zones bring them in (look 2, the spiker, is gone)
+const INKED := ["walker_", "flyer_", "mantis_", "bubbles_", "bot_"] # enemy sprites: drawn with an ink outline
+const WALK_ORDER := [0, 1, 3, 4, 5, 6, 7, 8, 9]
+# crawlers: turtles that cling to vertical faces and go up and down them, and shells that hang
+# from ceilings and go along them. They are not the sim's: main moves them and tests the touch.
+# {kind: "wall"|"ceil", x, y: where its feet are, a, b: the ends of its beat, dir, side, alive}
+const CRAWL_SPEED := 0.8
+var crawlers: Array = []
 # the mantis (walker look 1) does not walk: it sits still, springs to a new spot, and sits again
 const MANTIS_WAIT := 80 # frames it sits
 const MANTIS_HOP := 30 # frames in the air
@@ -501,7 +513,7 @@ func load_level(n: int, as_gallery: bool = false) -> void:
 	# which enemy each walker and flyer looks like: picked by where it stands, from those this zone
 	# has met so far (the sim never reads it)
 	var zone := level_no / 3
-	var walk_pool := mini(3 + WALK_BOTS.size(), 3 + zone * 2) if sega.has("bot_helmet_0") else 3
+	var walk_pool := mini(WALK_ORDER.size(), 2 + zone * 2) if sega.has("bot_helmet_0") else 2
 	var fly_pool := mini(2 + FLY_BOTS.size(), 2 + zone) if sega.has("bot_dragonfly_0") else 2
 	for o in level["objects"]:
 		if not o.has("look") and o["type"] in ["walker", "flyer"]:
@@ -509,11 +521,12 @@ func load_level(n: int, as_gallery: bool = false) -> void:
 			var ty := int(float(o["y"]) / TILE)
 			if o["type"] == "walker":
 				var pick := (tx * 7 + ty * 13) % (walk_pool + 2) # the zone's newest walker turns up three times as often
-				o["look"] = pick if pick < walk_pool else walk_pool - 1
+				o["look"] = WALK_ORDER[pick if pick < walk_pool else walk_pool - 1]
 			else:
 				o["look"] = (tx * 5 + ty * 11) % fly_pool
 	sim = Sim.new()
 	sim.setup({"tiles": tiles, "names": names}, level)
+	_spawn_crawlers()
 	boss = null
 	if int(level.get("act", 0)) == 3:
 		if hat_tex == null and ResourceLoader.exists("res://assets/boss/hat.png"):
@@ -763,6 +776,7 @@ func _physics_process(_delta: float) -> void:
 		sim.step(k[0], k[1], k[2], k[3])
 		_mantis_tick()
 		_mech_tick()
+		_crawler_tick()
 		if gallery:
 			_gallery_tick()
 		_boss_tick()
@@ -864,8 +878,19 @@ func _matched_pack(theme_name: String) -> Dictionary:
 			var r := Rect2i(int(frames[sprite][0]), int(frames[sprite][1]), int(frames[sprite][2]), int(frames[sprite][3]))
 			_match_sprite(img, r, String(sprite), colors)
 		var tex := ImageTexture.create_from_image(img)
+		# the same sheet as flat ink shapes: an enemy is drawn over four of these, each a pixel off,
+		# which gives every enemy the one ink outline whatever game it came from
+		var ink := Color.html(colors["ink"])
+		for y in img.get_height():
+			for x in img.get_width():
+				if img.get_pixel(x, y).a > 0.5:
+					img.set_pixel(x, y, ink)
+		var shape := ImageTexture.create_from_image(img)
 		for sprite in frames:
 			table[sprite] = [frames[sprite][0], frames[sprite][1], frames[sprite][2], frames[sprite][3], tex]
+			for k in INKED:
+				if String(sprite).begins_with(k):
+					table[sprite].append(shape)
 	pack_cache[theme_name] = table
 	return table
 
@@ -1085,10 +1110,18 @@ func _build_gallery() -> void:
 				out[y * nw + x] = src[y * w + col]
 		level[key] = out
 	var objects: Array = []
+	var land_out: PackedInt32Array = level["terrain"]
+	var fill := land_out[mini(h - 1, floor_row + 1) * nw]
 	for k in span * 8 / GALLERY_GAP:
 		var kind: Array = GALLERY[k % GALLERY.size()]
+		if kind[0] == "slab": # a block in the air: faces for the wall crawlers, an underside for the ceiling ones
+			for y in range(maxi(1, floor_row - 9), maxi(4, floor_row - 5)):
+				for x in range(30 + k * GALLERY_GAP - 2, 30 + k * GALLERY_GAP + 4):
+					land_out[y * nw + x] = fill
+			continue
 		objects.append({"type": kind[0], "look": kind[1], "x": float((30 + k * GALLERY_GAP) * TILE),
 			"y": float((floor_row - (1 if kind[0] == "walker" else 4)) * TILE)})
+	level["terrain"] = land_out
 	level["objects"] = objects
 	level["props"] = []
 	level["width"] = nw
@@ -1120,7 +1153,8 @@ func _gallery_tick() -> void:
 	for o in sim.objs:
 		if not o.alive:
 			o.alive = true
-			o.x = float(o.get("x0", o.x))
+	for c in crawlers:
+		c.alive = true
 
 
 ## Mechs stand their ground, turn to face the player, and when the player is in sight put the arm
@@ -1130,26 +1164,38 @@ func _mech_tick() -> void:
 	var p: Dictionary = sim.p
 	var half := TILE / 2.0
 	for o in sim.objs:
-		if not o.alive or o.type != "walker" or int(o.get("look", -1)) != MECH_LOOK or absf(o.x - p.x) > 1200.0:
+		if not o.alive or o.type != "walker" or not SHOOTERS.has(int(o.get("look", -1))) or absf(o.x - p.x) > 1200.0:
 			continue
-		if not o.has("hx"):
+		var how: Array = SHOOTERS[int(o.look)]
+		var cycle: int = how[1]
+		var aim_from: int = cycle - int(how[2])
+		if not o.has("ft"):
 			o["hx"] = o.x
-			o["ft"] = (int(o.x / TILE) * 29) % (MECH_CYCLE - MECH_AIM)
-		o.x = o.hx
-		var face := -1.0 if p.x < o.x + half else 1.0
-		if int(o.ft) < MECH_CYCLE - MECH_AIM: # it does not turn with its arm out
-			o["face"] = face
-		o.vx = float(o.face) * absf(o.vx)
+			o["ft"] = (int(o.x / TILE) * 29) % aim_from
+			o["face"] = -1.0
+		if how[0]: # stands its ground, and turns to the player (but not with its arm out)
+			o.x = o.hx
+			if int(o.ft) < aim_from:
+				o.face = -1.0 if p.x < o.x + half else 1.0
+			o.vx = float(o.face) * absf(o.vx)
+		elif int(o.ft) < aim_from: # walks, as the sim has it
+			o.hx = o.x
+			o.face = -1.0 if o.vx < 0.0 else 1.0
+		else: # stops to fire
+			o.x = o.hx
+			o.vx = float(o.face) * absf(o.vx)
 		var sees: bool = absf(p.x - o.x) < MECH_SEES * TILE and absf(p.y - o.y) < 5.0 * TILE and not p.dead and not p.won
-		if sees or int(o.ft) >= MECH_CYCLE - MECH_AIM:
+		if not how[0] and (p.x - o.x - half) * float(o.face) < 0.0: # a walker only fires at what is in front of it
+			sees = false
+		if sees or int(o.ft) >= aim_from:
 			o.ft += 1
-		o["aim"] = int(o.ft) >= MECH_CYCLE - MECH_AIM
-		if int(o.ft) == MECH_CYCLE - MECH_AIM / 2:
-			var muzzle := Vector2(o.x + half + float(o.face) * 66.0, o.y + TILE - 36.0)
+		o["aim"] = int(o.ft) >= aim_from
+		if int(o.ft) == cycle - int(how[2]) / 2:
+			var muzzle := Vector2(o.x + half + float(o.face) * float(how[3]), o.y + TILE - float(how[4]))
 			shots.append({"x": muzzle.x, "y": muzzle.y, "vx": float(o.face) * SHOT_SPEED, "life": 150})
 			_burst(muzzle.x, muzzle.y, 6, Color.html("#9ff4ff"), 4.0, 10, 3.0)
 			sfx.play("fireball", 1.2)
-		if int(o.ft) >= MECH_CYCLE:
+		if int(o.ft) >= cycle:
 			o.ft = 0
 	for i in range(shots.size() - 1, -1, -1):
 		var q: Dictionary = shots[i]
@@ -1166,6 +1212,79 @@ func _mech_tick() -> void:
 				sim._die("enemy")
 		if gone:
 			shots.remove_at(i)
+
+
+func _full(tx: int, ty: int) -> bool:
+	return sim.solid(tx * TILE + TILE / 2, ty * TILE + TILE / 2, "A")
+
+
+## Find the level's vertical faces (three tiles or more of wall with air beside it) and ceilings
+## (four tiles or more with three tiles of air beneath, and a floor within nine), and put crawlers on some: turtles on the
+## walls from the second zone on, shells on the ceilings from the third. At least seventy tiles
+## apart, and none near the start or the end.
+func _spawn_crawlers() -> void:
+	crawlers.clear()
+	if not sega.has("bot_turtle_0") or in_room:
+		return
+	var lw := int(level["width"])
+	var lh := int(level["height"])
+	var zone := level_no / 3
+	var gap := 1 if gallery else 70
+	var last_wall := -999
+	var last_ceil := -999
+	for tx in range(24, lw - (4 if gallery else 36)):
+		if (gallery or zone >= 1) and tx - last_wall >= gap:
+			for side in [-1, 1]: # the air is on this side of column tx
+				var ty := 1
+				while ty < lh - 1 and tx - last_wall >= gap:
+					var top := ty
+					while ty < lh - 1 and _full(tx, ty) and not _full(tx + side, ty):
+						ty += 1
+					if ty - top >= 3:
+						last_wall = tx
+						crawlers.append({"kind": "wall", "x": float((tx + (1 if side > 0 else 0)) * TILE), "y": top * TILE + 24.0, "a": top * TILE + 24.0,
+							"b": ty * TILE - 24.0, "dir": 1.0, "side": float(side), "alive": true})
+					ty += 1
+		if (gallery or zone >= 2) and tx - last_ceil >= gap:
+			for ty in range(1, lh - 4):
+				if tx - last_ceil < gap:
+					break
+				var wide := 0
+				while tx + wide < lw - 2 and _full(tx + wide, ty) and not _full(tx + wide, ty + 1) and not _full(tx + wide, ty + 2) and not _full(tx + wide, ty + 3):
+					wide += 1
+				var floored := false # a ceiling has a floor not far under it: this is not the underside of the world
+				for below in range(4, 10):
+					floored = floored or (ty + below < lh and _full(tx + 1, ty + below))
+				if wide >= 4 and floored:
+					last_ceil = tx + wide
+					crawlers.append({"kind": "ceil", "x": tx * TILE + 24.0, "y": float((ty + 1) * TILE), "a": tx * TILE + 24.0,
+						"b": (tx + wide) * TILE - 24.0, "dir": 1.0, "side": 0.0, "alive": true})
+
+
+## Crawlers go to and fro along their wall or ceiling. Touching one is touching an enemy: rolling,
+## jumping or going fast destroys it, otherwise it hurts. (Not for the bot, which never meets them.)
+func _crawler_tick() -> void:
+	if in_room:
+		return
+	var p: Dictionary = sim.p
+	for c in crawlers:
+		if not c.alive or absf(c.x - p.x) > 1200.0:
+			continue
+		var along := "y" if c.kind == "wall" else "x"
+		c[along] += c.dir * CRAWL_SPEED
+		if c[along] <= c.a or c[along] >= c.b:
+			c[along] = clampf(c[along], c.a, c.b)
+			c.dir = -c.dir
+		var mid := Vector2(c.x + c.side * 20.0, c.y + (20.0 if c.kind == "ceil" else 0.0))
+		if use_bot or p.dead or p.won or mid.distance_to(Vector2(p.x, p.y)) > Sim.R + 18.0:
+			continue
+		if p.rolling or p.jumping or (p.crouch and p.rev > 0.0) or absf(p.gsp if p.grounded else p.xsp) >= RAM:
+			c.alive = false
+			sim.events.append({"type": "bop", "x": mid.x, "y": mid.y})
+			if not p.grounded and p.ysp > 0.0:
+				p.ysp = -p.ysp
+		elif invuln == 0:
+			sim._die("enemy")
 
 
 ## Mantises sit, spring MANTIS_REACH tiles to where there is ground to land on (turning round when

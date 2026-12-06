@@ -281,6 +281,15 @@ is redrawn in the zone's own eighteen colours with the game's ink outline, so sp
 different games share one palette, and all are drawn at the same two screen pixels per pixel.
 Only the explosions and the points keep their own colours.
 
+**Shooters, crawlers, outlines.** The gunner and the tank walk as before but stop to fire a
+plasma ball at a player in front of them (`SHOOTERS` in `main.gd`, with the mech). The spiker is
+gone. Turtles also cling to vertical faces and go up and down them, and shells hang from
+ceilings and go along them (`_spawn_crawlers` finds walls of three tiles or more and ceilings of
+four or more with a floor beneath, seventy tiles apart; turtles from the second zone, shells from
+the third). Rolling, jumping or speed destroys a crawler; otherwise it hurts. Every enemy sprite
+is recoloured to the zone's palette and drawn over a one-pixel ink outline. The gallery has a
+block in the air for the crawlers.
+
 **Enemy gallery.** `/level gallery` (or `/gallery`) in the debug console loads an endless, dead
 flat run through the current zone with one of every enemy in turn, over and over. Nothing can
 hurt the player there and the clocks stand still; `/level <n>` leaves it. A new enemy is added to

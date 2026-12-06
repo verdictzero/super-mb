@@ -47,7 +47,11 @@ func _sega(sprite: String, x: float, bottom: float, flip: bool = false, zoom: fl
 	if flip:
 		dest.position.x += w
 		dest.size.x = -w
-	draw_texture_rect_region(r[4], dest, Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3])))
+	var src := Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3]))
+	if r.size() > 5: # an enemy: its ink outline first
+		for off in [Vector2(zoom, 0), Vector2(-zoom, 0), Vector2(0, zoom), Vector2(0, -zoom)]:
+			draw_texture_rect_region(r[5], Rect2(dest.position + off, dest.size), src)
+	draw_texture_rect_region(r[4], dest, src)
 	return true
 
 
@@ -178,8 +182,6 @@ func _draw() -> void:
 					pass
 				elif kind == 1 and _sega("mantis_%d" % ((2 + ((sim.frame >> 2) & 1)) if o.get("hop", false) else (1 if int(o.get("mt", 0)) > main.MANTIS_WAIT - 10 else 0)), pos.x + TILE / 2.0, pos.y + TILE, not left):
 					pass
-				elif kind == 2 and _sega("spiker", pos.x + TILE / 2.0, pos.y + TILE, not left):
-					pass
 				elif not _sega("walker_%d" % ((sim.frame >> 3) & 3), pos.x + TILE / 2.0, pos.y + TILE, left):
 					_named(tex, "walker_%d" % ((sim.frame >> 3) & 1), pos)
 			"flyer":
@@ -265,6 +267,22 @@ func _draw() -> void:
 			draw_rect(Rect2(roundf(q.x - q.size / 2.0) - cx, roundf(q.y - q.size / 2.0) - cy, q.size, q.size), c)
 
 
+	if not main.in_room:
+		for c in main.crawlers: # turtles on walls, shells under ceilings: the sprite turned so its feet are on the face
+			if c.alive and absf(c.x - cx - view.x / 2.0) < view.x:
+				var wall: bool = c.kind == "wall"
+				var cr = main.sega.get("bot_turtle_%d" % ((sim.frame / 6) % 6) if wall else "bot_shell_%d" % ((sim.frame / 14) % 4))
+				if cr != null:
+					var cw: float = float(cr[2]) * 2.0
+					var ch: float = float(cr[3]) * 2.0
+					var turn: float = PI if not wall else (PI / 2.0 if c.side > 0.0 else -PI / 2.0)
+					var mirror: bool = (c.dir > 0.0) == (c.side > 0.0) if wall else c.dir < 0.0
+					draw_set_transform(Vector2(roundf(c.x - cx), roundf(c.y - cy)), turn, Vector2.ONE)
+					var csrc := Rect2(float(cr[0]), float(cr[1]), float(cr[2]), float(cr[3]))
+					for off in [Vector2(2, 0), Vector2(-2, 0), Vector2(0, 2), Vector2(0, -2)]:
+						draw_texture_rect_region(cr[5], Rect2(Vector2(cw / 2.0 if mirror else -cw / 2.0, -ch) + off, Vector2(-cw if mirror else cw, ch)), csrc)
+					draw_texture_rect_region(cr[4], Rect2(cw / 2.0 if mirror else -cw / 2.0, -ch, -cw if mirror else cw, ch), csrc)
+					draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	for q in main.shots: # a mech's plasma: a bright ball with a flickering halo
 		var at := Vector2(roundf(q.x - cx), roundf(q.y - cy))
 		draw_circle(at, 11.0, Color(0.08, 0.04, 0.18))
