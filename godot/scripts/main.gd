@@ -184,6 +184,7 @@ var room_ids: Array = [-1, -1] # the tiles drawn as cave rock and cave floor
 var cave_tex: Texture2D
 const RAM := 4.5 * Sim.S # hit an enemy at least this fast and it is the enemy that goes
 var bonus: Node2D
+var bonus_ring = null # where the ring that led to the special stage was: the player comes back there
 var check_at := {} # checkpoint x -> clock when it was lit, for its spin
 var water_y := 0.0 # world y of the water's surface: a little below the level's lowest floor
 var _last_y := 0.0
@@ -712,12 +713,14 @@ func _physics_process(_delta: float) -> void:
 		if bonus.finished:
 			phase = "play"
 			play_music(level_music())
+			_back_from_bonus()
 		return
 	if not in_room and not use_bot and not p.dead and not p.won:
 		for i in rings.size():
 			if Vector2(p.x, p.y).distance_to(rings[i]) < 58.0:
 				var at: Vector2 = rings[i]
 				rings.remove_at(i)
+				bonus_ring = at
 				start_bonus(int(at.x))
 				return
 	if not p.won and play_time >= time_limit():
@@ -1291,7 +1294,7 @@ func _fits(type: String, look: int, x: float, y: float) -> bool:
 ## Find the level's true vertical faces (four whole blocks or more of wall with two clear tiles
 ## beside them) and ceilings (five whole blocks or more with three clear tiles beneath and a
 ## floor within nine), and put crawlers on some: claw-bots on the walls from the second zone on,
-## bat-bots on the ceilings from the third. A hundred and twenty tiles apart, none near the start or the end,
+## bat-bots on the ceilings from the third. Eighty tiles apart, none near the start or the end,
 ## none under water.
 func _spawn_crawlers() -> void:
 	crawlers.clear()
@@ -1300,7 +1303,7 @@ func _spawn_crawlers() -> void:
 	var lw := int(level["width"])
 	var lh := int(level["height"])
 	var zone := level_no / 3
-	var gap := 1 if gallery else 120
+	var gap := 1 if gallery else 80
 	var last_wall := -999
 	var last_ceil := -999
 	for tx in range(24, lw - (4 if gallery else 36)):
@@ -1711,6 +1714,42 @@ func _room_swap() -> void:
 	_was_dead = false
 	_was_won = false
 	sfx.play("speed_chute")
+
+
+## Back from the special stage: the player is stood on the nearest solid ground to the ring it
+## went in by (rings hang in the air, often over a drop), at rest, safe for a moment, and that spot
+## becomes the place to come back to after a fall. What was collected is already in the act's funding.
+func _back_from_bonus() -> void:
+	if bonus_ring == null:
+		return
+	var ring: Vector2 = bonus_ring
+	bonus_ring = null
+	var p: Dictionary = sim.p
+	var spot = null
+	for step in 40: # this column, then one either side, further and further out
+		var x: float = ring.x + (((step + 1) / 2) * TILE * (1 if step % 2 == 1 else -1) if step > 0 else 0.0)
+		if spot != null or x < TILE or x > (sim.w - 2) * TILE:
+			continue
+		var y := int(ring.y) - 2 * TILE # from a little above the ring down to the first ground with room over it
+		while y < int(ring.y) + 14 * TILE and y < water_y - TILE and (sim.solid(int(x), y, "A", true) or not sim.solid(int(x), y + 4, "A", true)):
+			y += 4
+		if y < int(ring.y) + 14 * TILE and y < water_y - TILE and not sim.solid(int(x), y - int(Sim.R) * 2, "A"):
+			spot = Vector2(x, float(y) - Sim.R - 1.0)
+	if spot == null:
+		return
+	p.x = spot.x
+	p.y = spot.y
+	p.xsp = 0.0
+	p.ysp = 0.0
+	p.gsp = 0.0
+	p.ang = 0.0
+	p.rolling = false
+	p.jumping = false
+	p.grounded = false
+	invuln = 120
+	sim.check = {"x": spot.x, "y": spot.y}
+	world.cam = Vector2(p.x - view.x * 0.42, p.y - view.y * 0.58)
+	player_view.trail.clear()
 
 
 ## into the bonus stage through the giant ring; each act's ring works once

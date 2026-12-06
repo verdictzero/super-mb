@@ -81,7 +81,7 @@ out('assets/tileset.json', json({
 const levels = EXAMPLES.map((e) => ({ id: e.id, level: e.build(ts) }));
 // one generated zone per theme, all three acts of each (previews only for Act 1)
 for (const [seed, theme] of [[7, 'meadow'], [21, 'cavern'], [1984, 'dusk'], [303, 'factory'], [404, 'frost'], [505, 'sky'], [606, 'ruins']]) {
-  for (const act of [1, 2, 3]) levels.push({ id: `${theme}-act${act}`, level: generateLevel(ts, { seed, act, theme }), preview: act === 1, zone: true });
+  for (const act of [1, 2, 3]) levels.push({ id: `${theme}-act${act}`, level: generateLevel(ts, { seed, act, theme, length: 560 }), preview: act === 1, zone: true });
 }
 for (const dir of ['levels', 'docs']) for (const f of fs.readdirSync(path.join(root, dir))) if (/^(generated-|\w+-act\d)/.test(f)) fs.rmSync(path.join(root, dir, f)); // stale outputs
 for (const { id, level, preview = true } of levels) {

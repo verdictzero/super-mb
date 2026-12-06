@@ -285,7 +285,7 @@ Only the explosions and the points keep their own colours.
 plasma ball at a player in front of them (`SHOOTERS` in `main.gd`, with the mech). The spiker is
 gone. Claw-bots cling to vertical faces and go up and down them, and bat-bots walk along
 ceilings on their cups (`_spawn_crawlers` finds walls of four tiles or more and ceilings of
-five or more with a floor beneath, a hundred and twenty tiles apart; claw-bots from the second zone, bat-bots from
+five or more with a floor beneath, eighty tiles apart; claw-bots from the second zone, bat-bots from
 the third). Rolling, jumping or speed destroys a crawler; otherwise it hurts. Every enemy sprite
 is recoloured to the zone's palette and drawn over a one-pixel ink outline. The gallery has a
 block in the air for the crawlers.
@@ -298,6 +298,13 @@ hurts), not only at the middle of its tile; a look is only given to an enemy wit
 (a mech under a low roof becomes something shorter); a walker the level left in mid-air hovers
 as a flyer; crawlers want whole square blocks, two clear tiles beside or three beneath, and no
 water; a mantis looks for room before it leaps; a gunner or tank's legs stop while it fires.
+
+**Shorter acts; back from the special stage.** The zone acts are generated at about half their
+old length (`length: 560` in `scripts/build.js`: roughly 470, 580 and 660 tiles for acts 1 to 3),
+so a run reaches its bosses. Coming back from the special stage ("Special Funding Round") the
+player is stood on the nearest ground to the ring it went in by, at rest and safe for two
+seconds, and that spot is where a later fall brings it back; what was collected there is in the
+act's funding.
 
 **Enemy gallery.** `/level gallery` (or `/gallery`) in the debug console loads an endless, dead
 flat run through the current zone with one of every enemy in turn, over and over. Nothing can

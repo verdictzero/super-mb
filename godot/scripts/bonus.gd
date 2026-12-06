@@ -254,10 +254,10 @@ func _draw() -> void:
 	if turn != 0: # the turn that will be taken at the next square
 		_text("<" if turn < 0 else ">", up.x + turn * (r + 30.0), up.y + 12.0, 34, Color.html("#ffd21e"))
 	# heading
-	draw_set_transform(Vector2(0, 18.0 if view.y > view.x else 0.0)) # clear of the tube's curved top edge when upright
-	draw_rect(Rect2(0, 0, view.x, 74), Color(0.03, 0.02, 0.1, 0.6))
+	draw_set_transform(Vector2(0, 34.0 if view.y > view.x else 14.0)) # well clear of the tube's curved top edge
+	draw_rect(Rect2(0, -34, view.x, 108), Color(0.03, 0.02, 0.1, 0.6))
 	var tall := view.y > view.x # smaller lettering on an upright screen
-	_text("FUNDING ROUND", view.x / 2.0, 30, 22 if tall else 30, Color.html("#ff2fb4"))
+	_text("SPECIAL FUNDING ROUND", view.x / 2.0, 30, 16 if tall else 22, Color.html("#ff2fb4"))
 	_text("COINS LEFT %d" % left, 16, 60, 15 if tall else 20, Color.html("#ffd21e"), 0)
 	_text(main.money(got), view.x / 2.0, 62, 16 if tall else 22, Color.WHITE)
 	_text("%d" % ((TIME - t + 59) / 60), view.x - 16, 60, 15 if tall else 20, Color.html("#12b8ff"), 2)

@@ -515,6 +515,30 @@ func _initialize() -> void:
 	main._to_title()
 	main._start_run()
 	main.phase = "play"
+	# back from the special stage: by the ring, on the ground, with what was won
+	main.load_level(3)
+	main.phase = "play"
+	main.use_bot = false
+	check("the act has rings", main.rings.size() >= 1)
+	var ring_at: Vector2 = main.rings[0]
+	main.sim.p.x = ring_at.x
+	main.sim.p.y = ring_at.y
+	main.sim.p.gems = 3
+	await frames(2)
+	check("touching a ring starts the special stage", main.phase == "bonus")
+	main.bonus.put(main.bonus.cell + Vector2i(1, 0), main.bonus.COIN)
+	main.bonus.put(main.bonus.cell + Vector2i(2, 0), main.bonus.TAPE)
+	for step in 80:
+		if main.phase == "bonus":
+			await frames(5)
+	await frames(30)
+	var back: Dictionary = main.sim.p
+	check("the player comes back by the ring, standing, not at the start", main.phase == "play" and absf(float(back.x) - ring_at.x) < 20.5 * 32 and not back.dead and back.grounded and float(back.x) > 600.0)
+	check("funding from the special stage is in the act's funding", int(back.gems) >= 4)
+	check("the spot by the ring is where a fall brings the player back", main.sim.check != null and absf(float(main.sim.check.x) - ring_at.x) < 20.5 * 32)
+	main._to_title()
+	main._start_run()
+	main.phase = "play"
 	# run rules and the leaderboard
 	main.scores.persist = false
 	main.scores.reset()
