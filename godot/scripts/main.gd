@@ -27,7 +27,8 @@ var bg_tex: Texture2D
 var props_tex: Texture2D
 
 var sim: Sim
-var bot := Bot.new()
+var bot: BotRunner = null    # the bot thinks on its own thread, ahead of the game
+var _old_bots: Array = []    # runners told to stop, waiting for their threads to end
 var use_bot := false
 var clock := 0
 var anim_tick := 0
@@ -549,7 +550,7 @@ func load_level(n: int, as_gallery: bool = false) -> void:
 		var home := Vector2(float(ar["x1"]) - 4.0 * TILE, float(ar["floor"]) - BOSS_R)
 		boss = {"x": home.x, "y": home.y, "vx": -1.0, "vy": 0.0, "hp": BOSS_HP, "flash": 0, "ang": 0.0, "x0": float(ar["x0"]) + BOSS_R,
 			"x1": float(ar["x1"]) - BOSS_R, "home": home, "awake": false, "dead_t": 0, "grounded": false}
-	bot = Bot.new()
+	_bot_reset()
 	parts.clear()
 	player_view.trail.clear()
 	wait = 0
@@ -651,7 +652,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	match event.physical_keycode:
 		KEY_R:
 			sim.reset(false)
-			bot = Bot.new()
+			_bot_reset()
 			_restart_act()
 		KEY_N:
 			_skip_level(1)
@@ -660,7 +661,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_B:
 			use_bot = not use_bot
 			run_clean = false
-			bot = Bot.new()
+			_bot_reset()
 		KEY_C:
 			_set_crt(not crt_on)
 		KEY_G:
@@ -682,12 +683,12 @@ func touch_tap(button: String) -> void:
 		"bot":
 			use_bot = not use_bot
 			run_clean = false
-			bot = Bot.new()
+			_bot_reset()
 		"crt":
 			_set_crt(not crt_on)
 		"restart":
 			sim.reset(false)
-			bot = Bot.new()
+			_bot_reset()
 			_restart_act()
 
 
@@ -702,6 +703,8 @@ func _physics_process(_delta: float) -> void:
 		return
 	if phase == "intro": # the title card holds the player still
 		phase_t += 1
+		if use_bot and bot == null: # the bot gets its thinking started behind the card
+			bot = BotRunner.new(sim)
 		if phase_t >= INTRO_OUT:
 			phase = "play"
 		return
@@ -775,14 +778,21 @@ func _physics_process(_delta: float) -> void:
 			drops.clear()
 			invuln = 0
 			sim.reset(true)
-			bot = Bot.new()
+			_bot_reset()
 			wait = 0
 			player_view.trail.clear()
 	elif use_bot:
 		play_time += 1
 		run_time += 1
-		var keys := bot.input(sim)
-		sim.step(keys[0], keys[1], keys[2], keys[3])
+		if bot == null:
+			bot = BotRunner.new(sim)
+		var keys = bot.take()
+		if keys != null:
+			sim.step(keys[0], keys[1], keys[2], keys[3])
+			if sim.p.x != keys[4] or sim.p.y != keys[5]: # out of step with the bot's copy: start it again from here
+				_bot_reset()
+		elif bot.finished() and not (p.dead or p.won): # (else the bot is still thinking: the game waits a frame)
+			_bot_reset()
 	else:
 		if not gallery:
 			play_time += 1
@@ -1337,6 +1347,25 @@ func _spawn_crawlers() -> void:
 					last_ceil = tx + wide
 					crawlers.append({"kind": "ceil", "x": tx * TILE + 50.0, "y": float((ty + 1) * TILE), "a": tx * TILE + 50.0,
 						"b": (tx + wide) * TILE - 50.0, "dir": 1.0, "side": 0.0, "alive": true})
+
+
+## drop the bot's plan; a new one starts from wherever the game is on its next frame
+func _bot_reset() -> void:
+	if bot != null:
+		bot.stop()
+		_old_bots.append(bot)
+		bot = null
+	for b in _old_bots.duplicate():
+		if b.finished():
+			b.join()
+			_old_bots.erase(b)
+
+
+func _exit_tree() -> void:
+	_bot_reset()
+	for b in _old_bots:
+		b.join()
+	_old_bots.clear()
 
 
 ## a crawler's body in the level: the claw-bot out from its wall, the bat-bot down from its ceiling

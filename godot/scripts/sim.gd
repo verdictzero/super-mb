@@ -43,6 +43,29 @@ var goal_x := 0.0
 var p: Dictionary = {}
 var frame := 0
 var frozen := false
+# The tiles' collision data as flat tables, by tile id, so the per-pixel tests need no dictionaries.
+var t_hit := PackedByteArray()     # 0 nothing to hit, 1 solid, 2 a one-way plank
+var t_path := PackedByteArray()    # 0 solid on any path, else PATH_A / PATH_B / PATH_OTHER
+var t_mask := PackedInt64Array()   # id * TILE + row -> that row's bits
+const PATH_A := 1
+const PATH_B := 2
+const PATH_OTHER := 4
+var terrain_rev := 0               # goes up whenever the terrain changes (a block is hit)
+# A fork only carries the objects near its player (nothing further off than OBJ_NEAR is ever
+# touched by a step), and takes in more from the real game's list if a rollout runs that far.
+const OBJ_NEAR := 400.0 * S
+const OBJ_WINDOW := 1400.0 * S
+var src = null                     # fork only: the real game's objects, as they were at the fork
+var src_at := PackedInt32Array()   # fork only: for each of objs, its place in src
+var win_lo := 0.0
+var win_hi := 0.0
+# fork only: the few objects a step can actually meet where the player is now. Walkers are the
+# only ones that carry anything from frame to frame, so they keep the full OBJ_NEAR; the rest
+# are only looked at within arm's reach. Rebuilt when the player has moved NEAR_SLACK.
+const NEAR_SLACK := 96.0 * S
+const NEAR_REACH := 2.0 * TILE + R + 6.0 * S + TILE / 2.0 + 4.0
+var near = null
+var near_at := 0.0
 var events: Array = []
 var kill_y := PackedFloat32Array()
 var check = null                    # last checkpoint position, or null
@@ -72,6 +95,17 @@ func setup(tileset: Dictionary, lvl: Dictionary) -> void:
 	tiles = tileset["tiles"]
 	names = tileset["names"]
 	level = lvl
+	t_hit.resize(tiles.size())
+	t_path.resize(tiles.size())
+	t_mask.resize(tiles.size() * TILE)
+	for id in tiles.size():
+		var t = tiles[id]
+		var mask = t.get("mask") if t != null else null
+		t_hit[id] = 0 if mask == null else (2 if t["kind"] == "oneway" else 1)
+		var tp = t.get("path") if t != null else null
+		t_path[id] = 0 if tp == null else _path_code(tp)
+		for row in TILE:
+			t_mask[id * TILE + row] = int(mask[row]) if mask != null else 0
 	w = int(lvl["width"])
 	var phys = lvl.get("physics")
 	if phys != null:
@@ -142,6 +176,9 @@ func reset(from_checkpoint: bool) -> void:
 func fork() -> Sim:
 	var s := Sim.new()
 	s.tiles = tiles
+	s.t_hit = t_hit
+	s.t_path = t_path
+	s.t_mask = t_mask
 	s.names = names
 	s.level = level
 	s.w = w
@@ -156,10 +193,84 @@ func fork() -> Sim:
 	s.dec = dec
 	s.p = p.duplicate()
 	s.objs = []
-	for o in objs:
-		s.objs.append(o.duplicate())
+	if src == null: # from the real game: only what is near
+		s.src = objs
+		s.win_lo = p.x - OBJ_WINDOW
+		s.win_hi = p.x + OBJ_WINDOW
+		for i in objs.size():
+			var o: Dictionary = objs[i]
+			if o.x >= s.win_lo and o.x <= s.win_hi:
+				s.objs.append(o.duplicate())
+				s.src_at.append(i)
+	else: # from a fork: what it carries
+		s.src = src
+		s.src_at = src_at.duplicate()
+		s.win_lo = win_lo
+		s.win_hi = win_hi
+		for o in objs:
+			s.objs.append(o.duplicate())
 	s.frozen = true
 	return s
+
+
+## a full, independent copy of the game as it stands (the bot's thread plays one)
+func clone() -> Sim:
+	var s := Sim.new()
+	s.tiles = tiles
+	s.t_hit = t_hit
+	s.t_path = t_path
+	s.t_mask = t_mask
+	s.names = names
+	s.level = level
+	s.w = w
+	s.h = h
+	s.terrain = terrain.duplicate()
+	s.loops = loops
+	s.goal_x = goal_x
+	s.kill_y = kill_y
+	s.frame = frame
+	s.check = check
+	s.frc = frc
+	s.dec = dec
+	s.p = p.duplicate()
+	s.objs = []
+	for o in objs:
+		s.objs.append(o.duplicate())
+	s.frozen = frozen
+	s.terrain_rev = terrain_rev
+	return s
+
+
+## fork only: the rollout has run to the edge of what it carries, so take in more, in the real
+## game's order (untouched objects are still as they were at the fork)
+func _widen() -> void:
+	var have := {}
+	for i in objs.size():
+		have[src_at[i]] = objs[i]
+	win_lo = minf(win_lo, p.x - OBJ_WINDOW)
+	win_hi = maxf(win_hi, p.x + OBJ_WINDOW)
+	var all: Array = src
+	objs = []
+	src_at = PackedInt32Array()
+	for i in all.size():
+		if have.has(i):
+			objs.append(have[i])
+			src_at.append(i)
+		elif all[i].x >= win_lo and all[i].x <= win_hi:
+			objs.append(all[i].duplicate())
+			src_at.append(i)
+	near = null
+
+
+func _near_build() -> void:
+	near_at = p.x
+	near = []
+	for o in objs:
+		if not o.alive:
+			continue
+		var d := absf(o.x - p.x)
+		if d <= NEAR_REACH + NEAR_SLACK or (d <= OBJ_NEAR + NEAR_SLACK + TILE and o.type == "walker"):
+			near.append(o)
 
 
 func tile_at(px: int, py: int):
@@ -171,37 +282,73 @@ func tile_at(px: int, py: int):
 	return tiles[id] if id != 0 else null
 
 
+static func _path_code(path) -> int:
+	return PATH_A if path == "A" else (PATH_B if path == "B" else PATH_OTHER)
+
+
 func solid(px: int, py: int, path: String, oneway: bool = false) -> bool:
+	return _solid(px, py, _path_code(path), oneway)
+
+
+func _solid(px: int, py: int, pc: int, oneway: bool) -> bool:
 	if px < 0 or px >= w * TILE:
 		return true # level side walls
-	var t = tile_at(px, py)
-	if t == null:
+	if py < 0:
 		return false
-	var mask = t.get("mask")
-	if mask == null:
+	var ty := py >> SH
+	if ty >= h:
 		return false
-	if t["kind"] == "oneway" and not oneway:
+	var id := terrain[ty * w + (px >> SH)]
+	if id == 0:
 		return false
-	var tp = t.get("path")
-	if tp != null and tp != path:
+	var k := t_hit[id]
+	if k == 0 or (k == 2 and not oneway):
 		return false
-	return ((int(mask[py & MK]) >> (px & MK)) & 1) == 1
+	var tp := t_path[id]
+	if tp != 0 and tp != pc:
+		return false
+	return ((t_mask[id * TILE + (py & MK)] >> (px & MK)) & 1) == 1
 
 
-## Cast from (ox, oy) along (dx, dy). Returns {i, t, x, y}: i is the index of the first solid
-## pixel (0 = origin; negative when the origin is already inside solid), or null.
+## Cast from (ox, oy) along (dx, dy), one of the four axis directions. Returns {i, t, x, y}: i is
+## the index of the first solid pixel (0 = origin; negative when the origin is already inside
+## solid), or null.
 func cast(ox: float, oy: float, dx: int, dy: int, path: String, oneway: bool = false, limit: int = 48):
 	var x := int(floor(ox))
 	var y := int(floor(oy))
-	if oneway and solid(x, y, path, true) and not solid(x, y, path, false):
+	var pc := _path_code(path)
+	if oneway and _solid(x, y, pc, true) and not _solid(x, y, pc, false):
 		oneway = false # inside a plank: ignore it
-	if not solid(x, y, path, oneway):
-		for i in range(1, limit + 1):
-			if solid(x + dx * i, y + dy * i, path, oneway):
-				return {"i": i, "t": tile_at(x + dx * i, y + dy * i), "x": x + dx * i, "y": y + dy * i}
+	if not _solid(x, y, pc, oneway):
+		var wpx := w * TILE
+		var i := 1
+		while i <= limit:
+			var qx := x + dx * i
+			var qy := y + dy * i
+			if qx < 0 or qx >= wpx:
+				return {"i": i, "t": tile_at(qx, qy), "x": qx, "y": qy}
+			var ty := qy >> SH
+			var id := 0
+			if qy >= 0 and ty < h:
+				id = terrain[ty * w + (qx >> SH)]
+			var k := t_hit[id] if id != 0 else 0
+			if k == 0 or (k == 2 and not oneway) or (t_path[id] != 0 and t_path[id] != pc):
+				# nothing in this tile can be hit: on to the next one
+				if dx > 0:
+					i += TILE - (qx & MK)
+				elif dx < 0:
+					i += (qx & MK) + 1
+				elif dy > 0:
+					i += TILE - (qy & MK)
+				else:
+					i += (qy & MK) + 1
+				continue
+			if ((t_mask[id * TILE + (qy & MK)] >> (qx & MK)) & 1) == 1:
+				return {"i": i, "t": tiles[id], "x": qx, "y": qy}
+			i += 1
 		return null
 	for j in range(1, TILE + 1):
-		if not solid(x - dx * j, y - dy * j, path, oneway):
+		if not _solid(x - dx * j, y - dy * j, pc, oneway):
 			return {"i": 1 - j, "t": tile_at(x - dx * (j - 1), y - dy * (j - 1)), "x": x - dx * (j - 1), "y": y - dy * (j - 1)}
 	return {"i": -TILE, "t": tile_at(x, y), "x": x, "y": y}
 
@@ -422,6 +569,7 @@ func _air(dir: int, jump_held: bool) -> void:
 func _bump(hit: Dictionary) -> void:
 	if frozen:
 		return
+	terrain_rev += 1
 	var i: int = (int(hit.y) >> SH) * w + (int(hit.x) >> SH)
 	var b = hit.t["block"]
 	if b == "bonus":
@@ -451,7 +599,14 @@ func _paths() -> void:
 
 func _objects(jump: bool) -> void:
 	var H := TILE / 2.0
-	for o in objs:
+	if src != null and (p.x - OBJ_NEAR < win_lo or p.x + OBJ_NEAR > win_hi):
+		_widen()
+	var list: Array = objs
+	if frozen:
+		if near == null or absf(p.x - near_at) > NEAR_SLACK:
+			_near_build()
+		list = near
+	for o in list:
 		if not o.alive or absf(o.x - p.x) > 400.0 * S:
 			continue
 		var type: String = o.type

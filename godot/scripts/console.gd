@@ -328,7 +328,7 @@ func run(typed: String) -> void:
 			say("%d enemies%s" % [n, " removed" if not args.is_empty() and args[0] == "kill" else ""])
 		"bot":
 			main.use_bot = _flag(args, main.use_bot)
-			main.bot = Bot.new()
+			main._bot_reset()
 			say("bot %s" % ("on" if main.use_bot else "off"))
 		"crt":
 			main._set_crt(_flag(args, main.crt_on))

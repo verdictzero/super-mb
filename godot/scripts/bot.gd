@@ -11,6 +11,19 @@ var air := 1
 var plan = null              # spin dash in progress: {stage, t, revs}
 var best_x := -INF
 var since := 0
+# Look-aheads kept from one frame to the next, so the same frames are not simulated again. The
+# game is deterministic, so these give exactly what a fresh look-ahead would.
+var ahead: Sim = null        # the "just keep running" rollout, 90 frames in front of the game
+var ahead_rev := -1
+var trace := {}              # frame -> where that rollout had the player
+var air_sure := false        # this flight's landing was already found good; nothing has changed since
+var air_rev := -1
+var memo = null              # best() worked out for a jump at frame memo_frame, while waiting for an edge
+var memo_frame := -1
+## While waiting for an edge, look again only every `stride` frames (a jump found good for 3
+## frames from now stays good until then). 1 = every frame, as the JavaScript bot does.
+var stride := 1
+var coast := 0
 
 
 static func dash_plan(revs: int = 4) -> Dictionary:
@@ -111,8 +124,41 @@ static func best(sim: Sim, delay: int):
 	return b
 
 
+## try_jump(sim, 0, 0, 90), without doing again the 89 frames that last frame's call already did
+func _base(sim: Sim) -> Dictionary:
+	var p: Dictionary = sim.p
+	if ahead != null and ahead_rev == sim.terrain_rev and trace.get(sim.frame) == Vector2(p.x, p.y):
+		while ahead.frame < sim.frame + 90 and not (ahead.p.dead or ahead.p.won):
+			ahead.step(false, true, false)
+			trace[ahead.frame] = Vector2(ahead.p.x, ahead.p.y)
+		if trace.size() > 400:
+			for k in trace.keys():
+				if k <= sim.frame:
+					trace.erase(k)
+	else:
+		ahead = sim.fork()
+		ahead_rev = sim.terrain_rev
+		trace = {}
+		memo = null
+		for i in 90:
+			ahead.step(false, true, false)
+			trace[ahead.frame] = Vector2(ahead.p.x, ahead.p.y)
+			if ahead.p.dead or ahead.p.won:
+				break
+	return {"dead": ahead.p.dead, "won": ahead.p.won, "x": INF if ahead.p.won else ahead.p.x}
+
+
 ## Returns [left, right, jump, down] for this frame.
 func input(sim: Sim) -> Array:
+	var k := _think(sim)
+	if k[0] or not k[1] or k[2] or k[3]: # anything but plain running leaves the kept rollout behind
+		ahead = null
+		memo = null
+		coast = 0
+	return k
+
+
+func _think(sim: Sim) -> Array:
 	var p: Dictionary = sim.p
 	if plan != null:
 		var k = dash_input(plan, p)
@@ -125,17 +171,25 @@ func input(sim: Sim) -> Array:
 	else:
 		since += 1
 	if not p.grounded: # steer: keep right unless that landing is fatal, then try drifting or pulling back
-		if sim.frame % 4 == 0:
+		if air_sure and air_rev != sim.terrain_rev:
+			air_sure = false
+		if sim.frame % 4 == 0 and not air_sure:
 			air = 1
 			for d in [1, 0, -1]:
 				if air_landing(sim, d, hold):
 					air = d
+					air_sure = d == 1 # holding right to the landing works: it will keep working
+					air_rev = sim.terrain_rev
 					break
 		var jump := hold > 0
 		hold -= 1
 		return [air < 0, air > 0, jump, false]
 	hold = 0
 	air = 1
+	air_sure = false
+	if coast > 0: # a jump a few frames on is known to work: run until then
+		coast -= 1
+		return [false, true, false, false]
 	if p.jump_held or Sim.mode_of(p.ang) != 0:
 		return [false, true, false, false] # release before the next press
 	if since > 120: # getting nowhere (say, sliding back down a steep ramp): try a spin dash
@@ -147,12 +201,19 @@ func input(sim: Sim) -> Array:
 	for L in sim.loops: # inside a loop: just run
 		if p.x > L.x and p.x < L.x + L.w and p.y > L.y and p.y < L.y + L.h + 32.0:
 			return [false, true, false, false]
-	var base := try_jump(sim, 0, 0, 90)
+	var base := _base(sim)
 	if base.won or (not base.dead and base.x - p.x >= 16.0):
 		return [false, true, false, false]
-	if base.dead and best(sim, 3) != null:
-		return [false, true, false, false] # a later jump still works: wait for the edge
-	var now = best(sim, 0)
+	var kept = memo if memo != null and memo_frame == sim.frame else null # this very jump, worked out 3 frames ago
+	memo = null
+	if base.dead:
+		var later = best(sim, 3)
+		if later != null:
+			memo = later
+			memo_frame = sim.frame + 3
+			coast = stride - 1
+			return [false, true, false, false] # a later jump still works: wait for the edge
+	var now = kept if kept != null else best(sim, 0)
 	if now != null and (base.dead or now.x > base.x + 16.0):
 		hold = now.hold - 1
 		return [false, true, true, false]

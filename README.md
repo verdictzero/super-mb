@@ -314,6 +314,16 @@ player falls and comes back.
 wakes and stops when it is beaten (or the player falls and comes back), giving way to the act's
 music again.
 
+**The bot does not hold up the game.** The bot decides by simulating the game ahead, which used
+to cost 20 to 40 ms a frame (and up to half a second). Now it thinks on its own thread
+(`bot_runner.gd`), playing a private copy of the game up to 240 frames ahead and queueing the
+buttons; the game takes one set a frame and checks it is still in step. The simulation's terrain
+tests use flat tables and skip empty tiles, look-aheads only carry the objects near the player,
+and rollouts are kept from frame to frame instead of being redone. All of that leaves the bot's
+play exactly as it was (`tests/bot_bench.gd` prints a hash of its path). In the game only, the
+bot also looks again every third frame rather than every frame while it waits for an edge.
+`tests/bot_live.gd` runs the game with the bot at 60 frames a second and counts slow frames.
+
 **Enemy gallery.** `/level gallery` (or `/gallery`) in the debug console loads an endless, dead
 flat run through the current zone with one of every enemy in turn, over and over. Nothing can
 hurt the player there and the clocks stand still; `/level <n>` leaves it. A new enemy is added to
