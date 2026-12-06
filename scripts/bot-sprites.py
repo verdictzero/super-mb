@@ -2,7 +2,7 @@
 """Cuts robot enemies out of two fan-ripped sprite sheets supplied by the project owner and packs
 them into godot/assets/bots/sprites.png + sprites.json as bot_<name>_<frame>:
 
-  walkers: helmet, turtle, gunner, shell, tank, drilltank, mech
+  walkers: helmet (its walk is made here: the sheet has none), turtle, gunner, shell, tank, drilltank, mech
   flyers:  dragonfly, batbot, clawbot, saucer
 
   scripts/bot-sprites.py <sheet with the walking mechs> <sheet with the dragonflies>
@@ -66,7 +66,7 @@ def pieces(mask, least):
 
 # name: (sheet, [frames]); a frame is a blob number, or (blob, piece) for a blob of several frames
 BOTS = {
-    'helmet': (0, [97, 98, 99, 100]),
+    'helmet': (0, [97]),  # the sheet has no walk for it (only its head opening to fire): a walk is made below
     'turtle': (0, [52, 49, 47, 50, 48, 51]),
     'gunner': (0, [8, 6, 7, 9]),
     'mech': (0, [109, 111, 115, 116]),
@@ -85,6 +85,26 @@ for name, (which, wanted) in BOTS.items():
     for i, f in enumerate(wanted):
         mask = blobs[f] if isinstance(f, int) else pieces(blobs[f[0]], 300)[f[1]]
         frames.append(('bot_%s_%d' % (name, i), cut(rgb, mask)))
+
+
+def walk(img, waist, split):
+    """A four-frame walk for a sprite the sheet only shows standing: the body above `waist`
+    dips a pixel as each foot comes down, and the legs either side of column `split` lift in turn."""
+    out = []
+    for body, left, right in ((0, -3, 0), (1, 0, 0), (0, 0, -3), (1, 0, 0)):
+        f = Image.new('RGBA', img.size, (0, 0, 0, 0))
+        back = img.crop((split, waist, img.width, img.height))
+        front = img.crop((0, waist, split, img.height))
+        top = img.crop((0, 0, img.width, waist + 2))
+        f.alpha_composite(back, (split, waist + right))
+        f.alpha_composite(front, (0, waist + left))
+        f.alpha_composite(top, (0, body))
+        out.append(f)
+    return out
+
+
+standing = [f for f in frames if f[0] == 'bot_helmet_0'][0][1]
+frames = [f for f in frames if f[0] != 'bot_helmet_0'] + [('bot_helmet_%d' % i, f) for i, f in enumerate(walk(standing, 22, 18))]
 WIDTH = 512
 x = y = row = 0
 places = {}

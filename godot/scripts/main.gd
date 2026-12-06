@@ -62,7 +62,7 @@ const PACKS := ["sega", "smw", "mgz", "blast", "debris", "bots"]
 # The robots of the bots pack, as further looks for the two kinds of enemy (looks 0-2 of a walker
 # and 0-1 of a flyer are the older ones): [sprite, frames, frames of game time per frame, zoom].
 # They come in over the zones, in this order: two more walkers and one more flyer each zone.
-const WALK_BOTS := [["helmet", 4, 8, 2.0], ["turtle", 6, 6, 2.0], ["gunner", 4, 8, 2.0], ["shell", 4, 14, 2.0], ["tank", 2, 6, 2.0],
+const WALK_BOTS := [["helmet", 4, 7, 2.0], ["turtle", 6, 6, 2.0], ["gunner", 4, 8, 2.0], ["shell", 4, 14, 2.0], ["tank", 2, 6, 2.0],
 	["drilltank", 2, 4, 2.0], ["mech", 4, 12, 2.0]]
 const FLY_BOTS := [["dragonfly", 4, 2, 2.0], ["saucer", 4, 4, 2.0]] # the bat-bot and the claw-bot are crawlers, below
 const SCRAPS := 64 # broken machine parts in the debris pack: scrap_0 .. scrap_63
