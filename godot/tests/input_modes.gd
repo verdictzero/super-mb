@@ -482,6 +482,39 @@ func _initialize() -> void:
 	main._to_title()
 	main._start_run()
 	main.phase = "play"
+	# an enemy is touched where it is drawn, not just at the middle of its tile
+	main.console.run("level gallery")
+	var big = null
+	for o in main.sim.objs:
+		if big == null and o.type == "walker" and int(o.look) == main.MECH_LOOK:
+			big = o
+	main.sim.p.x = big.x - 400.0
+	await frames(3)
+	var big_box: Rect2 = main.body_box(big)
+	check("the mech's body is far wider and taller than a tile", big_box.size.x > 90.0 and big_box.size.y > 80.0)
+	main.god = false
+	main.invuln = 0
+	main.shots.clear()
+	main.sim.p.gems = 5
+	main.sim.p.rolling = false
+	main.sim.p.x = big_box.position.x - 14.0
+	main.sim.p.y = big_box.end.y - 30.0
+	main.sim.p.xsp = 0.0
+	main.sim.p.gsp = 0.0
+	await frames(2)
+	check("touching the edge of the mech hurts", int(main.sim.p.gems) == 0 and big.alive)
+	main.invuln = 0
+	main.sim.p.x = big_box.get_center().x
+	main.sim.p.y = big_box.position.y - 20.0
+	main.sim.p.grounded = false
+	main.sim.p.ysp = 6.0
+	main.sim.p.xsp = 0.0
+	await frames(3)
+	check("landing on the mech's head destroys it", not big.alive and float(main.sim.p.ysp) < 0.0)
+	main.console.run("level 0")
+	main._to_title()
+	main._start_run()
+	main.phase = "play"
 	# run rules and the leaderboard
 	main.scores.persist = false
 	main.scores.reset()

@@ -284,11 +284,20 @@ Only the explosions and the points keep their own colours.
 **Shooters, crawlers, outlines.** The gunner and the tank walk as before but stop to fire a
 plasma ball at a player in front of them (`SHOOTERS` in `main.gd`, with the mech). The spiker is
 gone. Claw-bots cling to vertical faces and go up and down them, and bat-bots walk along
-ceilings on their cups (`_spawn_crawlers` finds walls of three tiles or more and ceilings of
-four or more with a floor beneath, seventy tiles apart; claw-bots from the second zone, bat-bots from
+ceilings on their cups (`_spawn_crawlers` finds walls of four tiles or more and ceilings of
+five or more with a floor beneath, a hundred and twenty tiles apart; claw-bots from the second zone, bat-bots from
 the third). Rolling, jumping or speed destroys a crawler; otherwise it hurts. Every enemy sprite
 is recoloured to the zone's palette and drawn over a one-pixel ink outline. The gallery has a
 block in the air for the crawlers.
+
+**Enemies that fit.** `godot/tests/enemy_audit.gd` loads every level and checks every enemy:
+that a walker has ground under it, that no enemy's body is in the terrain, that every crawler's
+whole beat is on a true flat face with room. To keep it clean: an enemy is touched where its
+sprite is (`body_box`, with the sim's rules: a roll or a landing destroys it, anything else
+hurts), not only at the middle of its tile; a look is only given to an enemy with room for it
+(a mech under a low roof becomes something shorter); a walker the level left in mid-air hovers
+as a flyer; crawlers want whole square blocks, two clear tiles beside or three beneath, and no
+water; a mantis looks for room before it leaps; a gunner or tank's legs stop while it fires.
 
 **Enemy gallery.** `/level gallery` (or `/gallery`) in the debug console loads an endless, dead
 flat run through the current zone with one of every enemy in turn, over and over. Nothing can

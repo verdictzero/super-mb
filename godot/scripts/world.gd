@@ -56,8 +56,8 @@ func _sega(sprite: String, x: float, bottom: float, flip: bool = false, zoom: fl
 
 
 ## a robot from the bots pack: [sprite, frames, game frames per frame, zoom]; they face left as drawn
-func _bot(bot: Array, x: float, bottom: float, flip: bool) -> bool:
-	return _sega("bot_%s_%d" % [bot[0], (int(main.sim.frame) / int(bot[2])) % int(bot[1])], x, bottom, flip, float(bot[3]))
+func _bot(bot: Array, x: float, bottom: float, flip: bool, still: bool = false) -> bool:
+	return _sega("bot_%s_%d" % [bot[0], 0 if still else (int(main.sim.frame) / int(bot[2])) % int(bot[1])], x, bottom, flip, float(bot[3]))
 
 
 func _named(tex: Texture2D, tile_name: String, pos: Vector2) -> void:
@@ -162,7 +162,7 @@ func _draw() -> void:
 		var pos := Vector2(roundf(o.x) - cx, roundf(o.y) - cy)
 		if pos.x < -4 * TILE or pos.x > view.x + 4 * TILE:
 			continue
-		match o.type:
+		match ("hover" if o.get("air", false) else o.type): # a walker the level left in mid-air is drawn as a flyer
 			"gem":
 				_named(tex, "coin_%d" % main.coin_frame(o.x / TILE), pos) # spinning, each a little behind its neighbour
 			"spring":
@@ -178,13 +178,13 @@ func _draw() -> void:
 				var left := float(o.get("vx", 0.0)) < 0.0
 				if kind == main.MECH_LOOK and o.has("ft") and _sega("bot_mech_%d" % ((2 + ((sim.frame >> 2) & 1)) if o.get("aim", false) else ((sim.frame >> 5) & 1)), pos.x + TILE / 2.0, pos.y + TILE, not left):
 					pass # standing guard: arm down, or out to fire
-				elif kind >= 3 and kind - 3 < main.WALK_BOTS.size() and _bot(main.WALK_BOTS[kind - 3], pos.x + TILE / 2.0, pos.y + TILE, not left):
+				elif kind >= 3 and kind - 3 < main.WALK_BOTS.size() and _bot(main.WALK_BOTS[kind - 3], pos.x + TILE / 2.0, pos.y + TILE, not left, o.get("aim", false)): # stopped to fire: its legs are still
 					pass
 				elif kind == 1 and _sega("mantis_%d" % ((2 + ((sim.frame >> 2) & 1)) if o.get("hop", false) else (1 if int(o.get("mt", 0)) > main.MANTIS_WAIT - 10 else 0)), pos.x + TILE / 2.0, pos.y + TILE, not left):
 					pass
 				elif not _sega("walker_%d" % ((sim.frame >> 3) & 3), pos.x + TILE / 2.0, pos.y + TILE, left):
 					_named(tex, "walker_%d" % ((sim.frame >> 3) & 1), pos)
-			"flyer":
+			"flyer", "hover":
 				var puff: int = [0, 1, 2, 3, 4, 4, 3, 2][(sim.frame >> 4) & 7] # the puffer swells and bristles in turn
 				var fly := int(o.get("look", int(o.y0 / TILE) % 2))
 				if fly >= 2 and fly - 2 < main.FLY_BOTS.size() and _bot(main.FLY_BOTS[fly - 2], pos.x + TILE / 2.0, pos.y + TILE + 8.0, p.x > o.x + TILE / 2.0):

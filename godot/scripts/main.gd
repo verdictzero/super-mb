@@ -156,7 +156,7 @@ var shots: Array = [] # its shots: {x, y, vx, life}
 # every walker that shoots, by look: [stands still, frames from shot to shot, frames stopped to
 # fire, muzzle: pixels ahead of its middle, pixels above its feet]. The gunner and the tank walk,
 # and stop to fire at a player in front of them.
-const SHOOTERS := {9: [true, 130, 26, 66.0, 36.0], 5: [false, 150, 26, 46.0, 58.0], 7: [false, 170, 26, 38.0, 26.0]}
+const SHOOTERS := {9: [true, 130, 26, 66.0, 36.0], 5: [false, 150, 26, 46.0, 62.0], 7: [false, 170, 26, 38.0, 26.0]}
 # walkers by look, in the order the zones bring them in (look 2, the spiker, is gone)
 const INKED := ["walker_", "flyer_", "mantis_", "bubbles_", "bot_"] # enemy sprites: drawn with an ink outline
 const WALK_ORDER := [0, 1, 3, 4, 5, 6, 7, 8, 9]
@@ -510,8 +510,11 @@ func load_level(n: int, as_gallery: bool = false) -> void:
 	room_ids = [int(names.get("hard", -1)), int(names.get("used", -1))]
 	if cave_tex == null and ResourceLoader.exists("res://assets/underground/cave.png"):
 		cave_tex = load("res://assets/underground/cave.png")
-	# which enemy each walker and flyer looks like: picked by where it stands, from those this zone
-	# has met so far (the sim never reads it)
+	sim = Sim.new()
+	sim.setup({"tiles": tiles, "names": names}, level)
+	# Which enemy each walker and flyer looks like: picked by where it stands, from those this zone
+	# has met so far, and it must fit there: a tall robot under a low roof becomes the next one
+	# down that has room. (The sim never reads the look.)
 	var zone := level_no / 3
 	var walk_pool := mini(WALK_ORDER.size(), 2 + zone * 2) if sega.has("bot_helmet_0") else 2
 	var fly_pool := mini(2 + FLY_BOTS.size(), 2 + zone) if sega.has("bot_dragonfly_0") else 2
@@ -519,13 +522,23 @@ func load_level(n: int, as_gallery: bool = false) -> void:
 		if not o.has("look") and o["type"] in ["walker", "flyer"]:
 			var tx := int(float(o["x"]) / TILE)
 			var ty := int(float(o["y"]) / TILE)
-			if o["type"] == "walker":
-				var pick := (tx * 7 + ty * 13) % (walk_pool + 2) # the zone's newest walker turns up three times as often
-				o["look"] = WALK_ORDER[pick if pick < walk_pool else walk_pool - 1]
-			else:
+			if o["type"] == "walker" and not sim.solid(int(o["x"]) + 16, int(o["y"]) + TILE + 6, "A", true) \
+					and not sim.solid(int(o["x"]) + 2, int(o["y"]) + TILE + 6, "A", true) and not sim.solid(int(o["x"]) + 30, int(o["y"]) + TILE + 6, "A", true):
+				o["air"] = true # nothing under it (the sim leaves such a walker where it is): it hovers, as a flyer
 				o["look"] = (tx * 5 + ty * 11) % fly_pool
-	sim = Sim.new()
-	sim.setup({"tiles": tiles, "names": names}, level)
+			elif o["type"] == "walker":
+				var pick := (tx * 7 + ty * 13) % (walk_pool + 2) # the zone's newest walker turns up three times as often
+				pick = pick if pick < walk_pool else walk_pool - 1
+				while pick > 0 and not _fits("walker", WALK_ORDER[pick], float(o["x"]), float(o["y"])):
+					pick -= 1
+				o["look"] = WALK_ORDER[pick]
+			else:
+				var fly := (tx * 5 + ty * 11) % fly_pool
+				for step in fly_pool:
+					if not _fits("flyer", fly, float(o["x"]), float(o["y"])):
+						fly = (fly + 1) % fly_pool
+				o["look"] = fly
+	sim.reset(false)
 	_spawn_crawlers()
 	boss = null
 	if int(level.get("act", 0)) == 3:
@@ -776,6 +789,7 @@ func _physics_process(_delta: float) -> void:
 		sim.step(k[0], k[1], k[2], k[3])
 		_mantis_tick()
 		_mech_tick()
+		_body_hits(k[2])
 		_crawler_tick()
 		if gallery:
 			_gallery_tick()
@@ -1164,7 +1178,7 @@ func _mech_tick() -> void:
 	var p: Dictionary = sim.p
 	var half := TILE / 2.0
 	for o in sim.objs:
-		if not o.alive or o.type != "walker" or not SHOOTERS.has(int(o.get("look", -1))) or absf(o.x - p.x) > 1200.0:
+		if not o.alive or o.type != "walker" or o.get("air", false) or not SHOOTERS.has(int(o.get("look", -1))) or absf(o.x - p.x) > 1200.0:
 			continue
 		var how: Array = SHOOTERS[int(o.look)]
 		var cycle: int = how[1]
@@ -1218,10 +1232,67 @@ func _full(tx: int, ty: int) -> bool:
 	return sim.solid(tx * TILE + TILE / 2, ty * TILE + TILE / 2, "A")
 
 
-## Find the level's vertical faces (three tiles or more of wall with air beside it) and ceilings
-## (four tiles or more with three tiles of air beneath, and a floor within nine), and put crawlers on some: claw-bots on the
-## walls from the second zone on, bat-bots on the ceilings from the third. At least seventy tiles
-## apart, and none near the start or the end.
+## a whole square block of ground: solid at its middle and just inside every corner (so not a slope)
+func _block(tx: int, ty: int) -> bool:
+	for at in [Vector2i(16, 16), Vector2i(2, 2), Vector2i(29, 2), Vector2i(2, 29), Vector2i(29, 29)]:
+		if not sim.solid(tx * TILE + at.x, ty * TILE + at.y, "A"):
+			return false
+	return true
+
+
+## a tile with nothing in it at all, not even a plank
+func _clear(tx: int, ty: int) -> bool:
+	for at in [Vector2i(16, 16), Vector2i(2, 2), Vector2i(29, 2), Vector2i(2, 29), Vector2i(29, 29)]:
+		if sim.solid(tx * TILE + at.x, ty * TILE + at.y, "A", true):
+			return false
+	return true
+
+
+## the first frame of the sprite an enemy of this type and look is drawn with ("" if there is none)
+func look_sprite(type: String, look: int) -> String:
+	if type == "walker":
+		if look >= 3 and look - 3 < WALK_BOTS.size():
+			return "bot_%s_0" % WALK_BOTS[look - 3][0]
+		return "mantis_0" if look == 1 else "walker_0"
+	if look >= 2 and look - 2 < FLY_BOTS.size():
+		return "bot_%s_0" % FLY_BOTS[look - 2][0]
+	return "bubbles_0" if look == 0 else "flyer_0"
+
+
+## The body of an enemy standing with its tile at (x, y), in the level: what is drawn, a little
+## inside the sprite's edges. This is what touches the player, and what has to fit where it stands.
+func _body(type: String, look: int, x: float, y: float) -> Rect2:
+	var r = sega.get(look_sprite(type, look))
+	var w := 32.0
+	var h := 32.0
+	if r != null:
+		w = float(r[2]) * 2.0
+		h = float(r[3]) * 2.0
+	var bottom := y + TILE + (8.0 if type == "flyer" else 0.0)
+	return Rect2(x + TILE / 2.0 - w * 0.4, bottom - h * 0.9, w * 0.8, h * 0.9)
+
+
+func body_box(o: Dictionary) -> Rect2:
+	return _body("flyer" if o.get("air", false) else o.type, int(o.get("look", 0)), o.x, o.y)
+
+
+## is there room for this enemy here? Nothing solid in its body, bar the ground under its feet.
+## A flyer is tried at the top and bottom of its bob as well.
+func _fits(type: String, look: int, x: float, y: float) -> bool:
+	for bob in ([0.0] if type == "walker" else [-0.9 * TILE, 0.0, 0.9 * TILE]):
+		var box := _body(type, look, x, y + bob)
+		for fx in [0.0, 0.5, 1.0]:
+			for fy in ([0.0, 0.4, 0.8] if type == "walker" else [0.0, 0.5, 1.0]):
+				if sim.solid(int(box.position.x + box.size.x * fx), int(box.position.y + box.size.y * fy), "A"):
+					return false
+	return true
+
+
+## Find the level's true vertical faces (four whole blocks or more of wall with two clear tiles
+## beside them) and ceilings (five whole blocks or more with three clear tiles beneath and a
+## floor within nine), and put crawlers on some: claw-bots on the walls from the second zone on,
+## bat-bots on the ceilings from the third. A hundred and twenty tiles apart, none near the start or the end,
+## none under water.
 func _spawn_crawlers() -> void:
 	crawlers.clear()
 	if not sega.has("bot_batbot_0") or in_room:
@@ -1229,7 +1300,7 @@ func _spawn_crawlers() -> void:
 	var lw := int(level["width"])
 	var lh := int(level["height"])
 	var zone := level_no / 3
-	var gap := 1 if gallery else 70
+	var gap := 1 if gallery else 120
 	var last_wall := -999
 	var last_ceil := -999
 	for tx in range(24, lw - (4 if gallery else 36)):
@@ -1238,27 +1309,84 @@ func _spawn_crawlers() -> void:
 				var ty := 1
 				while ty < lh - 1 and tx - last_wall >= gap:
 					var top := ty
-					while ty < lh - 1 and _full(tx, ty) and not _full(tx + side, ty):
+					while ty < lh - 1 and ty * TILE < water_y - TILE and _block(tx, ty) and _clear(tx + side, ty) and _clear(tx + side * 2, ty):
 						ty += 1
-					if ty - top >= 3:
+					if ty - top >= 4:
 						last_wall = tx
-						crawlers.append({"kind": "wall", "x": float((tx + (1 if side > 0 else 0)) * TILE), "y": top * TILE + 24.0, "a": top * TILE + 24.0,
-							"b": ty * TILE - 24.0, "dir": 1.0, "side": float(side), "alive": true})
+						crawlers.append({"kind": "wall", "x": float((tx + (1 if side > 0 else 0)) * TILE), "y": top * TILE + 46.0, "a": top * TILE + 46.0,
+							"b": ty * TILE - 46.0, "dir": 1.0, "side": float(side), "alive": true})
 					ty += 1
 		if (gallery or zone >= 2) and tx - last_ceil >= gap:
 			for ty in range(1, lh - 4):
-				if tx - last_ceil < gap:
+				if tx - last_ceil < gap or (ty + 3) * TILE > water_y:
 					break
 				var wide := 0
-				while tx + wide < lw - 2 and _full(tx + wide, ty) and not _full(tx + wide, ty + 1) and not _full(tx + wide, ty + 2) and not _full(tx + wide, ty + 3):
+				while tx + wide < lw - 2 and _block(tx + wide, ty) and _clear(tx + wide, ty + 1) and _clear(tx + wide, ty + 2) and _clear(tx + wide, ty + 3):
 					wide += 1
 				var floored := false # a ceiling has a floor not far under it: this is not the underside of the world
 				for below in range(4, 10):
 					floored = floored or (ty + below < lh and _full(tx + 1, ty + below))
-				if wide >= 4 and floored:
+				if wide >= 5 and floored:
 					last_ceil = tx + wide
-					crawlers.append({"kind": "ceil", "x": tx * TILE + 24.0, "y": float((ty + 1) * TILE), "a": tx * TILE + 24.0,
-						"b": (tx + wide) * TILE - 24.0, "dir": 1.0, "side": 0.0, "alive": true})
+					crawlers.append({"kind": "ceil", "x": tx * TILE + 50.0, "y": float((ty + 1) * TILE), "a": tx * TILE + 50.0,
+						"b": (tx + wide) * TILE - 50.0, "dir": 1.0, "side": 0.0, "alive": true})
+
+
+## a crawler's body in the level: the claw-bot out from its wall, the bat-bot down from its ceiling
+func crawler_box(c: Dictionary) -> Rect2:
+	var r = sega.get("bot_clawbot_0" if c.kind == "wall" else "bot_batbot_0")
+	var w: float = float(r[2]) * 2.0 if r != null else 48.0
+	var h: float = float(r[3]) * 2.0 if r != null else 48.0
+	if c.kind == "wall":
+		return Rect2(c.x - (w if c.side < 0.0 else 0.0), c.y - h * 0.45, w, h * 0.9)
+	return Rect2(c.x - w * 0.45, c.y, w * 0.9, h)
+
+
+## for the audit: at both ends of its beat a crawler is clear of the terrain and still on its face
+func crawler_fits(c: Dictionary) -> bool:
+	for at in [c.a, c.b]:
+		var d: Dictionary = c.duplicate()
+		d["y" if c.kind == "wall" else "x"] = at
+		var box := crawler_box(d).grow(-3.0)
+		for fx in [0.0, 0.5, 1.0]:
+			for fy in [0.0, 0.5, 1.0]:
+				if sim.solid(int(box.position.x + box.size.x * fx), int(box.position.y + box.size.y * fy), "A", true):
+					return false
+		if c.kind == "wall" and not (sim.solid(int(c.x - c.side * 6.0), int(box.position.y), "A") and sim.solid(int(c.x - c.side * 6.0), int(box.end.y), "A")):
+			return false
+		if c.kind == "ceil" and not (sim.solid(int(box.position.x), int(c.y - 6.0), "A") and sim.solid(int(box.end.x), int(c.y - 6.0), "A")):
+			return false
+	return true
+
+
+func _touches(box: Rect2) -> bool:
+	var p: Dictionary = sim.p
+	var near := Vector2(clampf(p.x, box.position.x, box.end.x), clampf(p.y, box.position.y, box.end.y))
+	return near.distance_to(Vector2(p.x, p.y)) < Sim.R - 4.0
+
+
+## The sim touches an enemy as a small square round the middle of its tile, which is right for the
+## little ones and far too small for a mech. This adds the rest of the body: the same rules as the
+## sim's (a roll destroys it, so does landing on it, anything else hurts), tested against what is
+## drawn. For a person's runs; the bot keeps the sim's own.
+func _body_hits(jump: bool) -> void:
+	var p: Dictionary = sim.p
+	for o in sim.objs:
+		if p.dead or p.won:
+			return
+		if not o.alive or not (o.type in ["walker", "flyer"]) or absf(o.x - p.x) > 200.0:
+			continue
+		var box := body_box(o)
+		if not _touches(box):
+			continue
+		var from_above: bool = not p.grounded and p.ysp > 0.0 and p.y < box.position.y + 10.0
+		if p.rolling or from_above:
+			o.alive = false
+			sim.events.append({"type": "bop", "x": box.get_center().x, "y": box.get_center().y})
+			if not p.grounded and p.ysp > 0.0:
+				p.ysp = -Sim.JUMP if jump else -3.5 * Sim.S
+		elif invuln == 0:
+			sim._die("enemy")
 
 
 ## Crawlers go to and fro along their wall or ceiling. Touching one is touching an enemy: rolling,
@@ -1275,12 +1403,12 @@ func _crawler_tick() -> void:
 		if c[along] <= c.a or c[along] >= c.b:
 			c[along] = clampf(c[along], c.a, c.b)
 			c.dir = -c.dir
-		var mid := Vector2(c.x + c.side * 20.0, c.y + (20.0 if c.kind == "ceil" else 0.0))
-		if use_bot or p.dead or p.won or mid.distance_to(Vector2(p.x, p.y)) > Sim.R + 18.0:
+		var box := crawler_box(c)
+		if use_bot or p.dead or p.won or not _touches(box):
 			continue
 		if p.rolling or p.jumping or (p.crouch and p.rev > 0.0) or absf(p.gsp if p.grounded else p.xsp) >= RAM:
 			c.alive = false
-			sim.events.append({"type": "bop", "x": mid.x, "y": mid.y})
+			sim.events.append({"type": "bop", "x": box.get_center().x, "y": box.get_center().y})
 			if not p.grounded and p.ysp > 0.0:
 				p.ysp = -p.ysp
 		elif invuln == 0:
@@ -1293,7 +1421,7 @@ func _crawler_tick() -> void:
 func _mantis_tick() -> void:
 	var half := TILE / 2.0
 	for o in sim.objs:
-		if not o.alive or o.type != "walker" or int(o.get("look", int(o.y0 / TILE) % 3)) != 1 or absf(o.x - sim.p.x) > 1000.0:
+		if not o.alive or o.type != "walker" or o.get("air", false) or int(o.get("look", int(o.y0 / TILE) % 3)) != 1 or absf(o.x - sim.p.x) > 1000.0:
 			continue
 		if not o.has("mt"):
 			o["mt"] = (int(o.x / TILE) * 13) % MANTIS_WAIT # they do not all spring together
@@ -1306,7 +1434,9 @@ func _mantis_tick() -> void:
 			for d in [o.md, -o.md]:
 				var to: float = o.mb + d * MANTIS_REACH * TILE
 				if not found and to > TILE and sim.solid(int(to + half), int(o.y0) + TILE + 1, "A", true) and not sim.solid(int(to + half), int(o.y0 + half), "A") \
-						and not sim.solid(int((to + o.mb) / 2.0 + half), int(o.y0 - half), "A"):
+						and not sim.solid(int((to + o.mb) / 2.0 + half), int(o.y0 - half), "A") \
+						and not sim.solid(int((to + o.mb) / 2.0 + half), int(o.y0 - MANTIS_RISE * TILE - 40.0), "A") \
+						and not sim.solid(int(to + half), int(o.y0 - 40.0), "A"): # room at the top of the leap and where it lands
 					found = true
 					o.ma = o.mb
 					o.mb = to
