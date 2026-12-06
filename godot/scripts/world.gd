@@ -276,8 +276,8 @@ func _draw() -> void:
 					var ch: float = float(cr[3]) * 2.0
 					var at := Vector2(roundf(c.x - cx), roundf(c.y - cy))
 					var dest := Rect2(at.x - cw / 2.0, at.y, cw, ch) # a bat-bot: its cups on the ceiling
-					if wall: # a claw-bot: it faces the wall it clings to (it points left as drawn)
-						dest = Rect2(at.x - cw, at.y - ch / 2.0, -cw, ch) if c.side < 0.0 else Rect2(at.x, at.y - ch / 2.0, cw, ch)
+					if wall: # a claw-bot: its back is on the wall and it points out into the air (it points left as drawn)
+						dest = Rect2(at.x - cw, at.y - ch / 2.0, cw, ch) if c.side < 0.0 else Rect2(at.x, at.y - ch / 2.0, -cw, ch)
 					elif c.dir > 0.0:
 						dest = Rect2(at.x - cw / 2.0, at.y, -cw, ch)
 					var csrc := Rect2(float(cr[0]), float(cr[1]), float(cr[2]), float(cr[3]))
