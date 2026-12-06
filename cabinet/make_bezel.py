@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Generate the cabinet monitor bezel as DXF + SVG (units: inches, 1:1).
 
-Writes bezel.dxf / bezel.svg (whole panel) and bezel-left.dxf /
-bezel-right.dxf (the panel split down the vertical centerline).
+Writes bezel.dxf / bezel.svg (whole panel), bezel-left.dxf / bezel-right.dxf
+(split down the vertical centerline) and bezel-{top,bottom}-{left,right}.dxf
+(split on both centerlines).
 
     pip install ezdxf && python3 cabinet/make_bezel.py
 """
@@ -66,28 +67,38 @@ svg = f"""<?xml version="1.0" encoding="UTF-8"?>
 """
 (here / "bezel.svg").write_text(svg)
 
-# Halves: split on the vertical centerline with a straight butt seam. Each half
-# is one closed outline, moved so its own bottom-left corner is at the origin.
-CX = OUTER_W / 2
-OPEN_TOP = BOTTOM_BORDER + INNER_H
-HALVES = {
-    "left": [(0, 0), (CX, 0), (CX, BOTTOM_BORDER), (SIDE_BORDER, BOTTOM_BORDER),
-             (SIDE_BORDER, OPEN_TOP), (CX, OPEN_TOP), (CX, OUTER_H), (0, OUTER_H)],
+# Split pieces: straight butt seams on the panel centerlines. Each piece is one
+# closed outline, moved so its own bottom-left corner is at the origin.
+CX, CY = OUTER_W / 2, OUTER_H / 2
+LEFT, RIGHT = SIDE_BORDER, SIDE_BORDER + INNER_W      # opening edges
+BOT, TOP = BOTTOM_BORDER, BOTTOM_BORDER + INNER_H
+PIECES = {
+    # halves
+    "left": [(0, 0), (CX, 0), (CX, BOT), (LEFT, BOT), (LEFT, TOP), (CX, TOP),
+             (CX, OUTER_H), (0, OUTER_H)],
     "right": [(CX, 0), (OUTER_W, 0), (OUTER_W, OUTER_H), (CX, OUTER_H),
-              (CX, OPEN_TOP), (SIDE_BORDER + INNER_W, OPEN_TOP),
-              (SIDE_BORDER + INNER_W, BOTTOM_BORDER), (CX, BOTTOM_BORDER)],
+              (CX, TOP), (RIGHT, TOP), (RIGHT, BOT), (CX, BOT)],
+    # quarters
+    "top-left": [(0, CY), (LEFT, CY), (LEFT, TOP), (CX, TOP), (CX, OUTER_H),
+                 (0, OUTER_H)],
+    "top-right": [(RIGHT, CY), (OUTER_W, CY), (OUTER_W, OUTER_H), (CX, OUTER_H),
+                  (CX, TOP), (RIGHT, TOP)],
+    "bottom-left": [(0, 0), (CX, 0), (CX, BOT), (LEFT, BOT), (LEFT, CY), (0, CY)],
+    "bottom-right": [(CX, 0), (OUTER_W, 0), (OUTER_W, CY), (RIGHT, CY),
+                     (RIGHT, BOT), (CX, BOT)],
 }
-for name, pts in HALVES.items():
-    x0 = min(x for x, _ in pts)
-    half = ezdxf.new("R2010", setup=False)
-    half.units = units.IN
-    half.header["$MEASUREMENT"] = 0
-    half.layers.add("OUTLINE", color=7)
-    half.modelspace().add_lwpolyline([(x - x0, y) for x, y in pts], close=True,
-                                     dxfattribs={"layer": "OUTLINE"})
-    half.saveas(here / f"bezel-{name}.dxf")
+for name, pts in PIECES.items():
+    x0, y0 = min(x for x, _ in pts), min(y for _, y in pts)
+    piece = ezdxf.new("R2010", setup=False)
+    piece.units = units.IN
+    piece.header["$MEASUREMENT"] = 0
+    piece.layers.add("OUTLINE", color=7)
+    piece.modelspace().add_lwpolyline([(x - x0, y - y0) for x, y in pts],
+                                      close=True, dxfattribs={"layer": "OUTLINE"})
+    piece.saveas(here / f"bezel-{name}.dxf")
 
 print(f"outer   {OUTER_W:g} x {OUTER_H:g}")
 print(f"halves  {CX:g} x {OUTER_H:g} each")
+print(f"quarters {CX:g} x {CY:g} each")
 print(f"opening {INNER_W:g} x {INNER_H:g}")
 print(f"borders top {TOP_BORDER:g}  bottom {BOTTOM_BORDER:g}  sides {SIDE_BORDER:g}")
