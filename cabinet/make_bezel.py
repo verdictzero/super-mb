@@ -5,7 +5,7 @@ Writes bezel.dxf / bezel.svg (whole panel), bezel-left.dxf / bezel-right.dxf
 (split down the vertical centerline) and bezel-{top,bottom}-{left,right}.dxf
 (split on both centerlines) and bezel-8th-*.dxf (eight rectangles with a
 bolt hole at every corner), plus the 25 x 7 marquee as marquee.dxf / .svg
-and marquee-left.dxf / marquee-right.dxf (split down the vertical centerline).
+and marquee-left.dxf / marquee-middle.dxf / marquee-right.dxf (three sections).
 
     pip install ezdxf && python3 cabinet/make_bezel.py
 """
@@ -37,6 +37,7 @@ HOLE_INSET_MM = 12.0    # hole centre to each of the two nearest edges
 # Marquee: a solid panel with no opening.
 MARQUEE_W = 25.0
 MARQUEE_H = 7.0
+MARQUEE_MIDDLE_W = 12.5   # centre section; the two end sections share the rest
 
 BOTTOM_BORDER = OUTER_H - INNER_H - TOP_BORDER
 SIDE_BORDER = (OUTER_W - INNER_W) / 2
@@ -104,11 +105,15 @@ PIECES = {
     "bottom-right": [(CX, 0), (OUTER_W, 0), (OUTER_W, CY), (RIGHT, CY),
                      (RIGHT, BOT), (CX, BOT)],
 }
-# Marquee, whole and split down the vertical centerline (the halves are identical).
+# Marquee, whole and in three sections: a centred middle section with an equal
+# smaller section on each end, so there is no seam on the centerline.
+MARQUEE_END_W = (MARQUEE_W - MARQUEE_MIDDLE_W) / 2
+assert MARQUEE_END_W > 0
 MARQUEE_PIECES = {
     "marquee": rect(0, 0, MARQUEE_W, MARQUEE_H),
-    "marquee-left": rect(0, 0, MARQUEE_W / 2, MARQUEE_H),
-    "marquee-right": rect(MARQUEE_W / 2, 0, MARQUEE_W / 2, MARQUEE_H),
+    "marquee-left": rect(0, 0, MARQUEE_END_W, MARQUEE_H),
+    "marquee-middle": rect(MARQUEE_END_W, 0, MARQUEE_MIDDLE_W, MARQUEE_H),
+    "marquee-right": rect(MARQUEE_END_W + MARQUEE_MIDDLE_W, 0, MARQUEE_END_W, MARQUEE_H),
 }
 PIECES = {f"bezel-{k}": v for k, v in PIECES.items()} | MARQUEE_PIECES
 for name, pts in PIECES.items():
@@ -154,7 +159,8 @@ for name, (_, _, w, h) in EIGHTHS.items():
 
 print(f"eighths 4 sides {LEFT:g} x {CY:g}, 2 tops {CX - LEFT:g} x {OUTER_H - TOP:g}, "
       f"2 bottoms {CX - LEFT:g} x {BOT:g}; holes {HOLE_DIA_MM:g} mm, {HOLE_INSET_MM:g} mm in")
-print(f"marquee {MARQUEE_W:g} x {MARQUEE_H:g}, halves {MARQUEE_W / 2:g} x {MARQUEE_H:g}")
+print(f"marquee {MARQUEE_W:g} x {MARQUEE_H:g}: sections {MARQUEE_END_W:g} + "
+      f"{MARQUEE_MIDDLE_W:g} + {MARQUEE_END_W:g} wide")
 print(f"outer   {OUTER_W:g} x {OUTER_H:g}")
 print(f"halves  {CX:g} x {OUTER_H:g} each")
 print(f"quarters {CX:g} x {CY:g} each")
