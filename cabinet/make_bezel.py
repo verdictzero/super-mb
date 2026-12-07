@@ -3,7 +3,8 @@
 
 Writes bezel.dxf / bezel.svg (whole panel), bezel-left.dxf / bezel-right.dxf
 (split down the vertical centerline) and bezel-{top,bottom}-{left,right}.dxf
-(split on both centerlines), plus the separate 25 x 7 strip as
+(split on both centerlines) and bezel-8th-*.dxf (eight rectangles with a
+bolt hole at every corner), plus the separate 25 x 7 strip as
 bezel-25x7.dxf / .svg and bezel-25x7-half.dxf (cut two).
 
     pip install ezdxf && python3 cabinet/make_bezel.py
@@ -28,6 +29,10 @@ BOTTOM_MAX = 1 + 7 / 8  # bottom border must not exceed this
 _slack = (TOP_MAX + BOTTOM_MAX) - (OUTER_H - INNER_H)
 TOP_BORDER = TOP_MAX - _slack / 2
 # ---------------------------------------------------------------------------
+
+# Bolt holes for the eighth pieces: one at every corner of every piece.
+HOLE_DIA_MM = 10.0
+HOLE_INSET_MM = 12.0    # hole centre to each of the two nearest edges
 
 # Second piece: a solid strip with no opening.
 STRIP_W = 25.0
@@ -112,6 +117,39 @@ for name, pts in PIECES.items():
                                       close=True, dxfattribs={"layer": "OUTLINE"})
     piece.saveas(here / f"bezel-{name}.dxf")
 
+# Eighths: each L-shaped quarter split into a full-height side piece and a
+# top/bottom piece, so all eight are plain rectangles. Numbered left to right,
+# upper row then lower row. (x, y, w, h) in panel coordinates.
+SIDE_H = OUTER_H - CY
+EIGHTHS = {
+    "1-side-upper-left": (0, CY, LEFT, SIDE_H),
+    "2-top-left": (LEFT, TOP, CX - LEFT, OUTER_H - TOP),
+    "3-top-right": (CX, TOP, RIGHT - CX, OUTER_H - TOP),
+    "4-side-upper-right": (RIGHT, CY, OUTER_W - RIGHT, SIDE_H),
+    "5-side-lower-left": (0, 0, LEFT, CY),
+    "6-bottom-left": (LEFT, 0, CX - LEFT, BOT),
+    "7-bottom-right": (CX, 0, RIGHT - CX, BOT),
+    "8-side-lower-right": (RIGHT, 0, OUTER_W - RIGHT, CY),
+}
+HOLE_R = HOLE_DIA_MM / 2 / 25.4
+INSET = HOLE_INSET_MM / 25.4
+for name, (_, _, w, h) in EIGHTHS.items():
+    # holes must clear the edges and each other
+    assert INSET > HOLE_R and min(w, h) - 2 * INSET > 2 * HOLE_R, name
+    piece = ezdxf.new("R2010", setup=False)
+    piece.units = units.IN
+    piece.header["$MEASUREMENT"] = 0
+    piece.layers.add("OUTLINE", color=7)
+    piece.layers.add("HOLES", color=1)
+    msp = piece.modelspace()
+    msp.add_lwpolyline(rect(0, 0, w, h), close=True, dxfattribs={"layer": "OUTLINE"})
+    for hx in (INSET, w - INSET):
+        for hy in (INSET, h - INSET):
+            msp.add_circle((hx, hy), HOLE_R, dxfattribs={"layer": "HOLES"})
+    piece.saveas(here / f"bezel-8th-{name}.dxf")
+
+print(f"eighths 4 sides {LEFT:g} x {CY:g}, 2 tops {CX - LEFT:g} x {OUTER_H - TOP:g}, "
+      f"2 bottoms {CX - LEFT:g} x {BOT:g}; holes {HOLE_DIA_MM:g} mm, {HOLE_INSET_MM:g} mm in")
 print(f"strip   {STRIP_W:g} x {STRIP_H:g}, halves {STRIP_W / 2:g} x {STRIP_H:g}")
 print(f"outer   {OUTER_W:g} x {OUTER_H:g}")
 print(f"halves  {CX:g} x {OUTER_H:g} each")
