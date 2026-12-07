@@ -4,8 +4,8 @@
 Writes bezel.dxf / bezel.svg (whole panel), bezel-left.dxf / bezel-right.dxf
 (split down the vertical centerline) and bezel-{top,bottom}-{left,right}.dxf
 (split on both centerlines) and bezel-8th-*.dxf (eight rectangles with a
-bolt hole at every corner), plus the separate 25 x 7 strip as
-bezel-25x7.dxf / .svg and bezel-25x7-half.dxf (cut two).
+bolt hole at every corner), plus the 25 x 7 marquee as marquee.dxf / .svg
+and marquee-left.dxf / marquee-right.dxf (split down the vertical centerline).
 
     pip install ezdxf && python3 cabinet/make_bezel.py
 """
@@ -34,9 +34,9 @@ TOP_BORDER = TOP_MAX - _slack / 2
 HOLE_DIA_MM = 10.0
 HOLE_INSET_MM = 12.0    # hole centre to each of the two nearest edges
 
-# Second piece: a solid strip with no opening.
-STRIP_W = 25.0
-STRIP_H = 7.0
+# Marquee: a solid panel with no opening.
+MARQUEE_W = 25.0
+MARQUEE_H = 7.0
 
 BOTTOM_BORDER = OUTER_H - INNER_H - TOP_BORDER
 SIDE_BORDER = (OUTER_W - INNER_W) / 2
@@ -77,10 +77,10 @@ svg = f"""<?xml version="1.0" encoding="UTF-8"?>
 """
 (here / "bezel.svg").write_text(svg)
 
-(here / "bezel-25x7.svg").write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="{STRIP_W:g}in" height="{STRIP_H:g}in" viewBox="0 0 {STRIP_W:g} {STRIP_H:g}">
-  <title>Cabinet bezel strip - {STRIP_W:g} x {STRIP_H:g} in</title>
-  <rect id="outer" x="0" y="0" width="{STRIP_W:g}" height="{STRIP_H:g}" fill="none" stroke="#000000" stroke-width="0.01"/>
+(here / "marquee.svg").write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="{MARQUEE_W:g}in" height="{MARQUEE_H:g}in" viewBox="0 0 {MARQUEE_W:g} {MARQUEE_H:g}">
+  <title>Cabinet marquee - {MARQUEE_W:g} x {MARQUEE_H:g} in</title>
+  <rect id="outer" x="0" y="0" width="{MARQUEE_W:g}" height="{MARQUEE_H:g}" fill="none" stroke="#000000" stroke-width="0.01"/>
 </svg>
 """)
 
@@ -103,10 +103,14 @@ PIECES = {
     "bottom-left": [(0, 0), (CX, 0), (CX, BOT), (LEFT, BOT), (LEFT, CY), (0, CY)],
     "bottom-right": [(CX, 0), (OUTER_W, 0), (OUTER_W, CY), (RIGHT, CY),
                      (RIGHT, BOT), (CX, BOT)],
-    # separate solid strip, whole and as one of two identical halves
-    "25x7": rect(0, 0, STRIP_W, STRIP_H),
-    "25x7-half": rect(0, 0, STRIP_W / 2, STRIP_H),
 }
+# Marquee, whole and split down the vertical centerline (the halves are identical).
+MARQUEE_PIECES = {
+    "marquee": rect(0, 0, MARQUEE_W, MARQUEE_H),
+    "marquee-left": rect(0, 0, MARQUEE_W / 2, MARQUEE_H),
+    "marquee-right": rect(MARQUEE_W / 2, 0, MARQUEE_W / 2, MARQUEE_H),
+}
+PIECES = {f"bezel-{k}": v for k, v in PIECES.items()} | MARQUEE_PIECES
 for name, pts in PIECES.items():
     x0, y0 = min(x for x, _ in pts), min(y for _, y in pts)
     piece = ezdxf.new("R2010", setup=False)
@@ -115,7 +119,7 @@ for name, pts in PIECES.items():
     piece.layers.add("OUTLINE", color=7)
     piece.modelspace().add_lwpolyline([(x - x0, y - y0) for x, y in pts],
                                       close=True, dxfattribs={"layer": "OUTLINE"})
-    piece.saveas(here / f"bezel-{name}.dxf")
+    piece.saveas(here / f"{name}.dxf")
 
 # Eighths: each L-shaped quarter split into a full-height side piece and a
 # top/bottom piece, so all eight are plain rectangles. Numbered left to right,
@@ -150,7 +154,7 @@ for name, (_, _, w, h) in EIGHTHS.items():
 
 print(f"eighths 4 sides {LEFT:g} x {CY:g}, 2 tops {CX - LEFT:g} x {OUTER_H - TOP:g}, "
       f"2 bottoms {CX - LEFT:g} x {BOT:g}; holes {HOLE_DIA_MM:g} mm, {HOLE_INSET_MM:g} mm in")
-print(f"strip   {STRIP_W:g} x {STRIP_H:g}, halves {STRIP_W / 2:g} x {STRIP_H:g}")
+print(f"marquee {MARQUEE_W:g} x {MARQUEE_H:g}, halves {MARQUEE_W / 2:g} x {MARQUEE_H:g}")
 print(f"outer   {OUTER_W:g} x {OUTER_H:g}")
 print(f"halves  {CX:g} x {OUTER_H:g} each")
 print(f"quarters {CX:g} x {CY:g} each")
